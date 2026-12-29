@@ -19,6 +19,8 @@ public class ClavierService extends InputMethodService {
     private boolean autoSpaced;
     /** Dernier mot écrit en glissant, avec l'espace ajouté devant ; null sinon. */
     private String glided;
+    /** Vrai juste après un mot choisi dans la barre, suivi de son espace. */
+    private boolean completed;
 
     @Override
     public View onCreateInputView() {
@@ -31,6 +33,7 @@ public class ClavierService extends InputMethodService {
         super.onStartInputView(info, restarting);
         autoSpaced = false;
         glided = null;
+        completed = false;
         int type = info.inputType & InputType.TYPE_MASK_CLASS;
         boolean numeric = type == InputType.TYPE_CLASS_NUMBER
                 || type == InputType.TYPE_CLASS_PHONE
@@ -49,6 +52,7 @@ public class ClavierService extends InputMethodService {
                                   int candStart, int candEnd) {
         super.onUpdateSelection(oldStart, oldEnd, newStart, newEnd, candStart, candEnd);
         updateShift();
+        if (keyboard != null) keyboard.textChanged();
     }
 
     /** Majuscule automatique en début de phrase, si le champ le demande. */
@@ -75,6 +79,12 @@ public class ClavierService extends InputMethodService {
             text = " " + text;
         }
         glided = null;
+        // La ponctuation se colle au mot choisi dans la barre.
+        if (completed && (text.equals(".") || text.equals(","))) {
+            CharSequence before = ic.getTextBeforeCursor(1, 0);
+            if (before != null && before.toString().equals(" ")) ic.deleteSurroundingText(1, 0);
+        }
+        completed = false;
         if (text.equals(".") && isProse()) {
             // Points de suspension : le nouveau point se colle au précédent.
             if (afterPeriod(ic)) ic.deleteSurroundingText(1, 0);
@@ -131,6 +141,42 @@ public class ClavierService extends InputMethodService {
         return before != null && before.toString().equals(glided);
     }
 
+    boolean hasGlided() {
+        InputConnection ic = getCurrentInputConnection();
+        return ic != null && endsWithGlided(ic);
+    }
+
+    /** Le mot en cours de frappe, vide s'il n'y en a pas à corriger. */
+    String currentWord() {
+        InputConnection ic = getCurrentInputConnection();
+        if (ic == null || !isProse() || !android.text.TextUtils.isEmpty(ic.getSelectedText(0))) {
+            return "";
+        }
+        CharSequence after = ic.getTextAfterCursor(1, 0);
+        if (after != null && after.length() == 1 && Character.isLetter(after.charAt(0))) return "";
+        CharSequence before = ic.getTextBeforeCursor(48, 0);
+        if (before == null) return "";
+        int start = before.length();
+        while (start > 0 && (Character.isLetter(before.charAt(start - 1))
+                || "'’-".indexOf(before.charAt(start - 1)) >= 0)) {
+            start--;
+        }
+        while (start < before.length() && !Character.isLetter(before.charAt(start))) start++;
+        return before.subSequence(start, before.length()).toString();
+    }
+
+    /** Remplace le mot en cours par la proposition choisie, suivie d'un espace. */
+    void complete(String word) {
+        InputConnection ic = getCurrentInputConnection();
+        String current = currentWord();
+        if (ic == null || current.isEmpty()) return;
+        ic.beginBatchEdit();
+        ic.deleteSurroundingText(current.length(), 0);
+        ic.commitText(word + " ", 1);
+        ic.endBatchEdit();
+        completed = true;
+    }
+
     /** Déplace le curseur d'un caractère, sans sortir du texte. */
     void moveCursor(boolean right) {
         InputConnection ic = getCurrentInputConnection();
@@ -172,6 +218,7 @@ public class ClavierService extends InputMethodService {
 
     void delete() {
         autoSpaced = false;
+        completed = false;
         InputConnection ic = getCurrentInputConnection();
         // Juste après un mot glissé, effacer retire le mot entier.
         if (ic != null && endsWithGlided(ic)) {
@@ -211,6 +258,12 @@ public class ClavierService extends InputMethodService {
     void space() {
         InputConnection ic = getCurrentInputConnection();
         if (ic == null) return;
+        // L'espace est déjà là après un mot choisi : on n'en ajoute pas un second.
+        if (completed) {
+            completed = false;
+            CharSequence last = ic.getTextBeforeCursor(1, 0);
+            if (last != null && last.toString().equals(" ")) return;
+        }
         // L'espace est déjà là après un point : on n'en ajoute pas un second.
         if (autoSpaced && afterPeriod(ic)) {
             autoSpaced = false;
