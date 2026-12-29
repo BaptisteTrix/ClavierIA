@@ -28,6 +28,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Clavier dessiné d'un seul bloc : barre d'outils collée aux touches.
@@ -142,6 +144,11 @@ class KeyboardView extends View {
     private final List<Float> trail = new ArrayList<>();
     private final List<String> suggestions = new ArrayList<>();
     private int chosenSuggestion;
+    /** Ce que le clavier devine pendant que le doigt glisse, le meilleur en premier. */
+    private final List<String> preview = new ArrayList<>();
+    private final ExecutorService guesser = Executors.newSingleThreadExecutor();
+    private boolean guessing;
+    private int glideNumber, guessedSize;
     private boolean gliding, movingCursor;
     private float cursorX;
 
@@ -272,10 +279,9 @@ class KeyboardView extends View {
             add("paste", "", null, 170, 340, -1);
             add("voice", "", null, 340, 510, -1);
         } else {
-            float width = 840f / suggestions.size();
             for (int i = 0; i < suggestions.size(); i++) {
-                add("sugg" + i, suggestions.get(i), null,
-                        170 + i * width, 170 + (i + 1) * width, -1);
+                float left = 170 + column(i) * 280;
+                add("sugg" + i, suggestions.get(i), null, left, left + 280, -1);
             }
         }
         add("search", "", null, 1014, 1190, -1);
@@ -503,17 +509,9 @@ class KeyboardView extends View {
         if (page == VIBRATION) drawIntensity(canvas, dark, text);
         for (Key k : keys) {
             float cx = k.box.centerX(), cy = k.box.centerY();
-            if (k.row < 0 && k.id.startsWith("sugg")) {
-                if (k == pressed || k.id.equals("sugg" + chosenSuggestion)) {
-                    fill(k == pressed ? press : plain);
-                    canvas.drawRoundRect(k.box.left + 6 * u, 28 * u, k.box.right - 6 * u,
-                            112 * u, 42 * u, 42 * u, paint);
-                }
-                paint.setTextSize(44 * u);
-                float wide = paint.measureText(k.label);
-                float size = 44 * u * Math.min(1, (k.box.width() - 30 * u) / wide);
-                draw(canvas, k.label, cx, 70 * u, size, text);
-                continue;
+            if (k.row < 0 && (k.id.startsWith("sugg")
+                    || showsPreview() && (k.id.equals("paste") || k.id.equals("voice")))) {
+                continue; // dessinés avec la barre de propositions
             }
             if (k.row < 0) {
                 float x = k.id.equals("panel") ? 79 * u : k.id.equals("paste") ? 255 * u
@@ -614,7 +612,13 @@ class KeyboardView extends View {
             }
         }
 
+        if (showsPreview()) {
+            drawStrip(canvas, preview, 0, dark, text);
+        } else if (!suggestions.isEmpty() && page == LETTERS) {
+            drawStrip(canvas, suggestions, chosenSuggestion, dark, text);
+        }
         if (gliding) drawTrail(canvas, u);
+        if (showsPreview()) drawBubble(canvas, preview.get(0), dark, text);
 
         if (popup == null && !gliding && pressed != null && pressed.row >= 0
                 && pressed.id.equals("char")) {
@@ -735,6 +739,55 @@ class KeyboardView extends View {
         canvas.drawText(s, x, y - (paint.ascent() + paint.descent()) / 2, paint);
     }
 
+    private boolean showsPreview() {
+        return gliding && !preview.isEmpty();
+    }
+
+    /** Colonne d'une proposition : la première au centre, la deuxième à gauche. */
+    private static int column(int rank) {
+        return rank == 0 ? 1 : rank == 1 ? 0 : 2;
+    }
+
+    private void drawStrip(Canvas canvas, List<String> words, int chosen, boolean dark, int text) {
+        float u = unit();
+        int muted = dark ? 0xFFA8A8AC : 0xFF6E6F73;
+        fill(dark ? 0xFF3A3A3A : 0xFFD5D6DA);
+        for (float x : new float[] {450, 730}) {
+            canvas.drawRect(x * u - u, 42 * u, x * u + u, 100 * u, paint);
+        }
+        for (int i = 0; i < words.size(); i++) {
+            float cx = (310 + column(i) * 280) * u;
+            if (pressed != null && pressed.id.equals("sugg" + i)) {
+                fill(dark ? 0xFF3A3A3A : 0xFFD5D6DA);
+                canvas.drawRoundRect(cx - 134 * u, 20 * u, cx + 134 * u, 120 * u,
+                        24 * u, 24 * u, paint);
+            }
+            boolean main = i == chosen;
+            float size = (main ? 52 : 45) * u;
+            paint.setFakeBoldText(main);
+            paint.setTextSize(size);
+            size *= Math.min(1, 250 * u / paint.measureText(words.get(i)));
+            draw(canvas, words.get(i), cx, 70 * u, size,
+                    main ? (dark ? 0xFF8AB4F8 : 0xFF1A66D9) : muted);
+            paint.setFakeBoldText(false);
+        }
+    }
+
+    /** Le mot deviné, affiché juste au-dessus du doigt. */
+    private void drawBubble(Canvas canvas, String word, boolean dark, int text) {
+        float u = unit();
+        paint.setTextSize(68 * u);
+        float half = paint.measureText(word) / 2 + 44 * u;
+        float x = trail.get(trail.size() - 2), y = trail.get(trail.size() - 1) - 185 * u;
+        x = Math.max(half + 10 * u, Math.min(x, getWidth() - half - 10 * u));
+        y = Math.max(68 * u, y);
+        fill(dark ? 0xFF1E1E1E : 0xFFFFFFFF);
+        paint.setShadowLayer(18 * u, 0, 5 * u, 0x77000000);
+        canvas.drawRoundRect(x - half, y - 62 * u, x + half, y + 62 * u, 62 * u, 62 * u, paint);
+        paint.clearShadowLayer();
+        draw(canvas, word, x, y, 68 * u, text);
+    }
+
     /** Le trait qui suit le doigt, limité à sa partie récente. */
     private void drawTrail(Canvas canvas, float u) {
         paint.setStyle(Paint.Style.STROKE);
@@ -769,15 +822,52 @@ class KeyboardView extends View {
             removeCallbacks(longPress);
             gliding = true;
         }
-        if (gliding) invalidate();
+        if (gliding) {
+            guess();
+            invalidate();
+        }
     }
 
-    private void finishGlide() {
-        Map<Character, float[]> centres = new HashMap<>();
-        float width = 0;
+    /** Devine le mot en cours de tracé, sans ralentir le suivi du doigt. */
+    private void guess() {
+        if (guessing || trail.size() == guessedSize) return;
+        guessing = true;
+        guessedSize = trail.size();
+        final int number = glideNumber;
+        final Map<Character, float[]> centres = centres();
+        final float[] path = path();
+        final List<Glide> loaded = loaded();
+        guesser.execute(() -> {
+            List<String> found = Glide.match(loaded, centres, path, 3);
+            post(() -> {
+                guessing = false;
+                if (number != glideNumber || !gliding) return;
+                if (!found.isEmpty()) {
+                    preview.clear();
+                    for (String word : found) preview.add(capitalized(word));
+                    invalidate();
+                }
+                guess(); // le doigt a pu avancer pendant le calcul
+            });
+        });
+    }
+
+    private String capitalized(String word) {
+        if (capsLock) return word.toUpperCase();
+        return shift ? word.substring(0, 1).toUpperCase() + word.substring(1) : word;
+    }
+
+    private float keyWidth() {
         for (Key k : keys) {
-            if (k.row >= 0 && isLetter(k)) width = k.box.width();
+            if (k.row >= 0 && isLetter(k)) return k.box.width();
         }
+        return 1;
+    }
+
+    /** Centre de chaque lettre, en largeurs de touche. */
+    private Map<Character, float[]> centres() {
+        Map<Character, float[]> centres = new HashMap<>();
+        float width = keyWidth();
         for (Key k : keys) {
             if (k.row >= 0 && isLetter(k)) {
                 centres.put(k.label.charAt(0),
@@ -786,8 +876,17 @@ class KeyboardView extends View {
         }
         float[] e = centres.get('е');
         if (e != null) centres.put('ё', e);
+        return centres;
+    }
+
+    private float[] path() {
+        float width = keyWidth();
         float[] path = new float[trail.size()];
         for (int i = 0; i < path.length; i++) path[i] = trail.get(i) / width;
+        return path;
+    }
+
+    private List<Glide> loaded() {
         List<Glide> loaded = new ArrayList<>();
         synchronized (dictionaries) {
             for (String name : dictionaryNames()) {
@@ -795,7 +894,11 @@ class KeyboardView extends View {
                 if (glide != null) loaded.add(glide);
             }
         }
-        List<String> found = Glide.match(loaded, centres, path, 3);
+        return loaded;
+    }
+
+    private void finishGlide() {
+        List<String> found = Glide.match(loaded(), centres(), path(), 3);
         boolean upper = shift, all = capsLock;
         release();
         suggestions.clear();
@@ -1290,6 +1393,9 @@ class KeyboardView extends View {
         longPressed = false;
         gliding = false;
         movingCursor = false;
+        preview.clear();
+        guessedSize = 0;
+        glideNumber++;
         invalidate();
     }
 
