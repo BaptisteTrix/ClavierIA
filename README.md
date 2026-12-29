@@ -1,6 +1,6 @@
 # ClavierIA
 
-Clavier Android QWERTY, thème sombre, sans espace entre la barre d'outils et les touches.
+Clavier Android de style iPhone, thèmes clair et sombre, sans espace entre la barre d'outils et les touches.
 ## Première installation
 
 1. Créer le secret `SIGNING_KEY` : **Settings → Secrets and variables → Actions → New repository secret**.
@@ -19,6 +19,8 @@ Le clavier n'envoie ni n'enregistre ce qui est tapé.
 
 ## Utiliser
 
-- Appui long sur une lettre : chiffre ou symbole indiqué en haut de la touche.
-- Deux appuis rapides sur ⇧ : verrouillage des majuscules.
-- ⌨ : changer de clavier.
+- ⊞ : paramètres (thème, police, langue, rangée de chiffres, son, vibration, une main, tailles).
+- Langues : English (QWERTY), Français (AZERTY), Русский.
+- Appui long sur une lettre : chiffre, symbole ou accent.
+- Deux appuis sur ⇧ : verrouillage des majuscules. Deux espaces : point.
+- ⌶ : édition de texte. 🎤 : saisie vocale du téléphone. 🌐 : changer de clavier.

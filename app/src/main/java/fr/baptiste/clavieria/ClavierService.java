@@ -1,12 +1,16 @@
 package fr.baptiste.clavieria;
 
+import android.content.Intent;
 import android.inputmethodservice.InputMethodService;
+import android.view.Window;
+import android.view.inputmethod.InputMethodInfo;
 import android.text.InputType;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
+import android.widget.Toast;
 
 public class ClavierService extends InputMethodService {
     private KeyboardView keyboard;
@@ -26,6 +30,7 @@ public class ClavierService extends InputMethodService {
                 || type == InputType.TYPE_CLASS_DATETIME;
         keyboard.reset(numeric);
         updateShift();
+        colorNavigationBar();
     }
 
     @Override
@@ -75,5 +80,54 @@ public class ClavierService extends InputMethodService {
 
     void switchKeyboard() {
         ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).showInputMethodPicker();
+    }
+
+    /** Un double espace après un mot écrit un point, comme sur iPhone. */
+    void space() {
+        InputConnection ic = getCurrentInputConnection();
+        if (ic == null) return;
+        CharSequence before = ic.getTextBeforeCursor(2, 0);
+        if (before != null && before.length() == 2 && before.charAt(1) == ' '
+                && Character.isLetterOrDigit(before.charAt(0))) {
+            ic.deleteSurroundingText(1, 0);
+            type(". ");
+        } else {
+            type(" ");
+        }
+    }
+
+    void arrow(int code) {
+        sendDownUpKeyEvents(code);
+    }
+
+    /** Passe au clavier de saisie vocale installé sur le téléphone. */
+    void voice() {
+        InputMethodManager manager = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        for (InputMethodInfo method : manager.getEnabledInputMethodList()) {
+            for (int i = 0; i < method.getSubtypeCount(); i++) {
+                if ("voice".equals(method.getSubtypeAt(i).getMode())
+                        && android.os.Build.VERSION.SDK_INT >= 28) {
+                    switchInputMethod(method.getId());
+                    return;
+                }
+            }
+        }
+        Toast.makeText(this, "Aucune saisie vocale disponible", Toast.LENGTH_SHORT).show();
+    }
+
+    void openSettings() {
+        startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+    }
+
+    /** La zone sous le clavier prend la couleur du thème. */
+    @SuppressWarnings("deprecation")
+    void colorNavigationBar() {
+        Window window = getWindow().getWindow();
+        if (window == null || keyboard == null) return;
+        window.setNavigationBarColor(keyboard.background());
+        View decor = window.getDecorView();
+        // 0x10 = icônes sombres dans la barre de navigation.
+        int flags = decor.getSystemUiVisibility() & ~0x10;
+        decor.setSystemUiVisibility(keyboard.isDark() ? flags : flags | 0x10);
     }
 }
