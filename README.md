@@ -23,7 +23,7 @@ Le clavier n'envoie ni n'enregistre ce qui est tapé.
 - Bouton grille : paramètres (thème, police, édition, langue, chiffres, son, vibration, une main, tailles).
 - Panneau de réglages : quatre affichages au choix en bas (Pastilles, Tuiles, Couleurs, Liste).
 - Appui long sur Vibration : intensité sur cinq niveaux.
-- Saisie glissée : passer le doigt de lettre en lettre écrit le mot (français, anglais, russe) ; les autres propositions apparaissent dans la barre du haut, et effacer retire le mot entier.
+- Saisie glissée : passer le doigt de lettre en lettre écrit le mot (français, anglais, russe) ; le mot deviné s'affiche pendant le tracé, les propositions dans la barre du haut, et effacer retire le mot entier.
 - Glisser sur la barre d'espace : déplacer le curseur.
 - Appui long : espace = langue (EN·FR en QWERTY, FR en AZERTY, RU) ou autre clavier, virgule = saisie vocale, lettre ou point = menu (glisser pour choisir).
 - Page des symboles : l'apostrophe ramène aux lettres ; « ? » ou « & » puis espace aussi.
