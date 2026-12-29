@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.media.AudioManager;
@@ -17,19 +18,22 @@ import android.view.WindowInsets;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Clavier style iPhone dessiné d'un seul bloc : barre d'outils collée aux touches. */
+/**
+ * Clavier dessiné d'un seul bloc : barre d'outils collée aux touches.
+ * Les dimensions sont exprimées pour un écran de 1190 unités de large.
+ */
 class KeyboardView extends View {
     private static final int LETTERS = 0, SYMBOLS = 1, EMOJIS = 2, PANEL = 3, EDIT = 4;
-    private static final float TOOLBAR_DP = 44, ROW_DP = 54;
+    private static final float WIDTH = 1190, TOOLBAR = 141, PADDING = 8, ROW = 177;
 
-    private static final String[] LANGUAGES = {"English", "Français", "Русский"};
+    private static final String[] LANGUAGES = {"EN·FR", "FR", "RU"};
     private static final String[][] ROWS = {
             {"q w e r t y u i o p", "a s d f g h j k l", "z x c v b n m"},
             {"a z e r t y u i o p", "q s d f g h j k l m", "w x c v b n '"},
             {"й ц у к е н г ш щ з х", "ф ы в а п р о л д ж э", "я ч с м и т ь б ю"}};
     /** Caractères obtenus par un appui long. */
     private static final String[][] LONG = {
-            {"1 2 3 4 5 6 7 8 9 0", "@ # $ _ & - + ( )", "* \" ' : ; ! ?"},
+            {"1 2 3 4 5 6 7 8 9 0", "@ # € _ & - + ( )", "* \" ' : ; ! ?"},
             {"à 2 é 4 5 6 ù î ô 0", "@ # $ _ & - + ( ) %", "* \" ç : ; ! è"},
             {"1 2 3 4 ё 6 7 8 9 0 -", "@ # $ _ & - + ( ) / \"", "* ' : ; ! ? ъ , ."}};
 
@@ -61,7 +65,6 @@ class KeyboardView extends View {
     private final SharedPreferences prefs;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final List<Key> keys = new ArrayList<>();
-    private final float dp;
     private int page = LETTERS;
     private int bottomInset;
     private boolean shift, capsLock;
@@ -69,6 +72,7 @@ class KeyboardView extends View {
     private Key pressed;
     private int pointer = -1;
     private boolean longPressed;
+    private float downX;
 
     private final Runnable longPress = this::onLongPress;
     private final Runnable repeat = this::onRepeat;
@@ -77,7 +81,6 @@ class KeyboardView extends View {
         super(service);
         this.service = service;
         prefs = service.getSharedPreferences("clavier", Context.MODE_PRIVATE);
-        dp = getResources().getDisplayMetrics().density;
         setHapticFeedbackEnabled(true);
         build();
     }
@@ -98,7 +101,17 @@ class KeyboardView extends View {
     }
 
     int background() {
-        return isDark() ? 0xFF2B2B2D : 0xFFD1D4DA;
+        return isDark() ? 0xFF252525 : 0xFFE8E9EB;
+    }
+
+    /** Couleur de la zone sous les touches, derrière la barre de navigation. */
+    int navigationColor() {
+        return isDark() ? 0xFF303030 : 0xFFE8E9EB;
+    }
+
+    private float unit() {
+        int width = getWidth() > 0 ? getWidth() : getResources().getDisplayMetrics().widthPixels;
+        return width / WIDTH;
     }
 
     private boolean numberRow() {
@@ -106,7 +119,7 @@ class KeyboardView extends View {
     }
 
     private float rowHeight() {
-        return ROW_DP * (0.88f + 0.12f * pref("height", 1)) * dp;
+        return ROW * (0.88f + 0.12f * pref("height", 1)) * unit();
     }
 
     private int rowCount() {
@@ -133,28 +146,27 @@ class KeyboardView extends View {
         }
     }
 
-    private void add(String id, String label, String alt, float x, float width, int row) {
-        keys.add(new Key(id, label, alt, x, width, row));
+    private void add(String id, String label, String alt, float left, float right, int row) {
+        keys.add(new Key(id, label, alt, left / WIDTH, (right - left) / WIDTH, row));
     }
 
-    /** Rangée de caractères centrée ; la largeur d'une touche vaut 1/columns. */
+    /** Rangée de caractères centrée sur une grille de « columns » touches. */
     private void chars(int row, int columns, String chars, String alts) {
         String[] c = chars.split(" ");
         String[] a = alts == null ? null : alts.split(" ");
-        float width = 1f / columns;
-        float x = (1 - c.length * width) / 2;
+        float pitch = 1158f / columns;
+        float x = 595 - c.length * pitch / 2;
         for (int i = 0; i < c.length; i++) {
-            add("char", c[i], a == null ? null : a[i], x + i * width, width, row);
+            add("char", c[i], a == null ? null : a[i], x + i * pitch, x + (i + 1) * pitch, row);
         }
     }
 
     private void build() {
         keys.clear();
-        add("panel", page == PANEL ? "←" : "⊞", null, 0, .2f, -1);
-        add("paste", "📋", null, .2f, .2f, -1);
-        add("voice", "🎤", null, .4f, .2f, -1);
-        add("edit", "⌶", null, .6f, .2f, -1);
-        add("switch", "🌐", null, .8f, .2f, -1);
+        add("panel", "", null, 0, 165, -1);
+        add("paste", "", null, 170, 340, -1);
+        add("voice", "", null, 340, 510, -1);
+        add("search", "", null, 1014, 1190, -1);
 
         if (page == LETTERS) {
             int lang = pref("lang", 0);
@@ -167,47 +179,47 @@ class KeyboardView extends View {
             chars(offset, columns, ROWS[lang][0], LONG[lang][0]);
             chars(offset + 1, columns, ROWS[lang][1], LONG[lang][1]);
             chars(offset + 2, columns, ROWS[lang][2], LONG[lang][2]);
-            float side = (1 - ROWS[lang][2].split(" ").length / (float) columns) / 2 - .012f;
-            add("shift", "⇧", null, 0, side, offset + 2);
-            add("delete", "⌫", null, 1 - side, side, offset + 2);
-            bottom(offset + 3, "123");
+            float span = ROWS[lang][2].split(" ").length * 1158f / columns;
+            add("shift", "", null, 15, 595 - span / 2 - 11, offset + 2);
+            add("delete", "", null, 595 + span / 2 + 11, 1175, offset + 2);
+            bottom(offset + 3, "?123");
         } else if (page == SYMBOLS) {
             chars(0, 10, "1 2 3 4 5 6 7 8 9 0", null);
-            chars(1, 10, "- / : ; ( ) € & @ \"", null);
-            chars(2, 10, ". , ? ! ' # %", null);
-            add("delete", "⌫", null, .86f, .14f, 2);
-            add("char", "=", null, 0, .14f, 2);
+            chars(1, 10, "@ # € _ & - + ( ) /", null);
+            chars(2, 10, "* \" ' : ; ! ?", null);
+            add("char", "=", null, 15, 179, 2);
+            add("delete", "", null, 1011, 1175, 2);
             bottom(3, "ABC");
         } else if (page == EMOJIS) {
             chars(0, 8, "😀 😂 🤣 😊 😍 😘 😎 🤔", null);
             chars(1, 8, "😅 😉 😢 😭 😡 😱 😴 🙄", null);
             chars(2, 8, "👍 👎 👏 🙏 🔥 ✨ 🎉", null);
-            add("delete", "⌫", null, .875f, .125f, 2);
+            add("delete", "", null, 1030, 1175, 2);
             bottom(3, "ABC");
         } else if (page == EDIT) {
-            add("all", "Tout sélectionner", null, 0, .5f, 0);
-            add("cut", "Couper", null, .5f, .5f, 0);
-            add("copy", "Copier", null, 0, .5f, 1);
-            add("paste", "Coller", null, .5f, .5f, 1);
-            add("left", "←", null, 0, .25f, 2);
-            add("up", "↑", null, .25f, .25f, 2);
-            add("down", "↓", null, .5f, .25f, 2);
-            add("right", "→", null, .75f, .25f, 2);
-            add("abc", "ABC", null, 0, .5f, 3);
-            add("delete", "⌫", null, .5f, .5f, 3);
+            add("all", "Tout sélectionner", null, 15, 595, 0);
+            add("cut", "Couper", null, 595, 1175, 0);
+            add("copy", "Copier", null, 15, 595, 1);
+            add("paste", "Coller", null, 595, 1175, 1);
+            add("left", "←", null, 15, 305, 2);
+            add("up", "↑", null, 305, 595, 2);
+            add("down", "↓", null, 595, 885, 2);
+            add("right", "→", null, 885, 1175, 2);
+            add("abc", "ABC", null, 15, 595, 3);
+            add("delete", "", null, 595, 1175, 3);
         } else {
-            String[] labels = {
-                    "Thème|" + THEMES[pref("theme", 0)], "Police|" + FONTS[pref("font", 0)],
-                    "Édition|⌶", "Langue|" + LANGUAGES[pref("lang", 0)],
-                    "Chiffres|" + (numberRow() ? "Oui" : "Non"),
-                    "Son|" + (pref("sound", 0) == 1 ? "Oui" : "Non"),
-                    "Vibration|" + (pref("vibration", 1) == 1 ? "Oui" : "Non"),
-                    "Une main|" + HANDS[pref("hand", 0)],
-                    "Hauteur|" + SIZES[pref("height", 1)], "Texte|" + SIZES[pref("textsize", 1)],
-                    "Symboles|@", "Réglages|⚙"};
+            String[][] tiles = {
+                    {"Thème", THEMES[pref("theme", 0)]}, {"Police", FONTS[pref("font", 0)]},
+                    {"Édition", "‹ I ›"}, {"Langue", LANGUAGES[pref("lang", 0)]},
+                    {"Chiffres", numberRow() ? "Oui" : "Non"},
+                    {"Son", pref("sound", 0) == 1 ? "Oui" : "Non"},
+                    {"Vibration", pref("vibration", 1) == 1 ? "Oui" : "Non"},
+                    {"Une main", HANDS[pref("hand", 0)]},
+                    {"Hauteur", SIZES[pref("height", 1)]}, {"Taille texte", SIZES[pref("textsize", 1)]},
+                    {"Symboles", "@"}, {"Réglages", "⚙"}};
             for (int i = 0; i < TILES.length; i++) {
-                String[] parts = labels[i].split("\\|");
-                add(TILES[i], parts[0], parts[1], (i % 4) * .25f, .25f, i / 4);
+                float left = 24 + (i % 4) * 286;
+                add(TILES[i], tiles[i][0], tiles[i][1], left, left + 284, i / 4);
             }
         }
         place();
@@ -216,21 +228,24 @@ class KeyboardView extends View {
     }
 
     private void bottom(int row, String mode) {
-        add(mode.equals("123") ? "symbols" : "abc", mode, null, 0, .13f, row);
-        add("emoji", "☺", null, .13f, .12f, row);
-        add("space", LANGUAGES[pref("lang", 0)], null, .25f, .5f, row);
-        add("enter", "↵", null, .75f, .25f, row);
+        add(mode.equals("ABC") ? "abc" : "symbols", mode, null, 15, 190, row);
+        add("emoji", "", null, 190, 306, row);
+        add("comma", ",", null, 306, 423, row);
+        add("space", LANGUAGES[pref("lang", 0)], null, 423, 885, row);
+        add("period", ".", "?", 885, 1001, row);
+        add("enter", "", null, 1001, 1176, row);
     }
 
     private void place() {
         int hand = page == PANEL ? 0 : pref("hand", 0);
         float width = getWidth() * (hand == 0 ? 1 : .82f);
         float left = hand == 2 ? getWidth() - width : 0;
-        float top = TOOLBAR_DP * dp;
+        float toolbar = TOOLBAR * unit();
+        float top = toolbar + PADDING * unit();
         float height = page == PANEL ? keysHeight() / 3 : keysHeight() / rowCount();
         for (Key k : keys) {
             if (k.row < 0) {
-                k.box.set(k.x * getWidth(), 0, (k.x + k.width) * getWidth(), top);
+                k.box.set(k.x * getWidth(), 0, (k.x + k.width) * getWidth(), toolbar);
             } else {
                 k.box.set(left + k.x * width, top + k.row * height,
                         left + (k.x + k.width) * width, top + (k.row + 1) * height);
@@ -240,7 +255,7 @@ class KeyboardView extends View {
 
     @Override
     protected void onMeasure(int widthSpec, int heightSpec) {
-        int height = Math.round(TOOLBAR_DP * dp + keysHeight()) + bottomInset;
+        int height = Math.round((TOOLBAR + PADDING) * unit() + keysHeight()) + bottomInset;
         setMeasuredDimension(MeasureSpec.getSize(widthSpec), height);
     }
 
@@ -264,69 +279,219 @@ class KeyboardView extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         boolean dark = isDark();
-        int text = dark ? 0xFFFFFFFF : 0xFF000000;
-        int plain = dark ? 0xFF6B6B6D : 0xFFFFFFFF;
-        int special = dark ? 0xFF464648 : 0xFFABB0BC;
+        float u = unit();
+        int text = dark ? 0xFFF0F0F0 : 0xFF1C1C1E;
+        int hint = dark ? 0xFF9A9A9A : 0xFF9B9CA0;
+        int plain = dark ? 0xFF595959 : 0xFFFFFFFF;
+        int special = dark ? 0xFF202020 : 0xFFCACCD1;
+        int press = dark ? 0xFF7A7A7A : 0xFFB4B7BD;
         Typeface[] fonts = {Typeface.DEFAULT, Typeface.SERIF, Typeface.MONOSPACE};
         float scale = 0.88f + 0.12f * pref("textsize", 1);
-        canvas.drawColor(background());
+        float toolbar = TOOLBAR * u;
         paint.setTypeface(fonts[pref("font", 0)]);
 
-        for (Key k : keys) {
-            if (k.row < 0) {
-                draw(canvas, k.label, k.box.centerX(), k.box.centerY(), 21, text);
-                continue;
-            }
-            boolean character = k.id.equals("char");
-            boolean light = character || k.id.equals("space") || page == PANEL;
-            int fill = light ? plain : special;
-            if (k.id.equals("shift") && shift) fill = 0xFFFFFFFF;
-            if (k.id.equals("enter")) fill = 0xFF007AFF;
-            if (k == pressed) fill = light ? special : plain;
-            float l = k.box.left + 3 * dp, t = k.box.top + 5 * dp;
-            float r = k.box.right - 3 * dp, b = k.box.bottom - 5 * dp;
-            paint.setColor(dark ? 0xFF141414 : 0xFF888B92); // ombre sous la touche
-            canvas.drawRoundRect(l, t + dp, r, b + dp, 6 * dp, 6 * dp, paint);
-            paint.setColor(fill);
-            canvas.drawRoundRect(l, t, r, b, 6 * dp, 6 * dp, paint);
+        canvas.drawColor(background());
+        fill(dark ? 0xFF121212 : 0xFFE8E9EB);
+        canvas.drawRect(0, 0, getWidth(), toolbar, paint);
+        fill(dark ? 0xFF3A3A3A : 0xFFD5D6DA);
+        canvas.drawRect(0, toolbar - 2 * u, getWidth(), toolbar, paint);
+        fill(navigationColor());
+        canvas.drawRect(0, getHeight() - bottomInset, getWidth(), getHeight(), paint);
 
-            if (page == PANEL) {
-                draw(canvas, k.label, k.box.centerX(), k.box.centerY() - 11 * dp, 13, text);
-                draw(canvas, k.alt, k.box.centerX(), k.box.centerY() + 11 * dp, 15, 0xFF007AFF);
+        for (Key k : keys) {
+            float cx = k.box.centerX(), cy = k.box.centerY();
+            if (k.row < 0) {
+                float x = k.id.equals("panel") ? 79 * u : k.id.equals("paste") ? 255 * u
+                        : k.id.equals("voice") ? 424 * u : 1099 * u;
+                float y = 70 * u;
+                if (k.id.equals("panel")) {
+                    fill(dark ? 0xFF595959 : 0xFFFFFFFF);
+                    canvas.drawCircle(x, y, 53 * u, paint);
+                }
+                String name = k.id.equals("panel") ? (page == PANEL ? "back" : "grid") : k.id;
+                icon(canvas, name, x, y, u, text);
                 continue;
             }
-            String label = character && shift && page == LETTERS ? k.label.toUpperCase() : k.label;
-            float size = character ? 24 * scale : label.length() > 2 ? 16 : 22;
-            int color = k.id.equals("enter") ? 0xFFFFFFFF
-                    : k.id.equals("shift") && shift ? 0xFF000000 : text;
-            draw(canvas, k.id.equals("shift") && capsLock ? "⇪" : label,
-                    k.box.centerX(), k.box.centerY(), size, color);
+            if (page == PANEL) {
+                fill(k == pressed ? press : dark ? 0xFF3C3C3E : 0xFFFFFFFF);
+                float bottom = k.box.bottom - 62 * u;
+                canvas.drawRoundRect(k.box.left + 16 * u, k.box.top + 14 * u,
+                        k.box.right - 16 * u, bottom, 32 * u, 32 * u, paint);
+                draw(canvas, k.alt, cx, (k.box.top + 14 * u + bottom) / 2, 48 * u, text);
+                draw(canvas, k.label, cx, k.box.bottom - 30 * u, 38 * u, text);
+                continue;
+            }
+
+            boolean character = k.id.equals("char");
+            boolean light = character || k.id.equals("space") || page == EMOJIS && k.row < 3
+                    && !k.id.equals("delete");
+            float l = k.box.left + 8 * u, r = k.box.right - 8 * u;
+            float t = k.box.top + rowHeight() * 17.5f / ROW;
+            float b = k.box.bottom - rowHeight() * 17.5f / ROW;
+            fill(dark ? 0xFF161616 : 0xFFB9BBC0); // fine ombre sous la touche
+            canvas.drawRoundRect(l, t + 4 * u, r, b + 4 * u, 20 * u, 20 * u, paint);
+            fill(k == pressed ? press : light ? plain : special);
+            canvas.drawRoundRect(l, t, r, b, 20 * u, 20 * u, paint);
+
+            switch (k.id) {
+                case "shift":
+                    icon(canvas, capsLock ? "capslock" : shift ? "shift_on" : "shift", cx, cy, u, text);
+                    break;
+                case "delete": icon(canvas, "delete", cx, cy, u, text); break;
+                case "emoji": icon(canvas, "smile", cx, cy, u, text); break;
+                case "enter":
+                    icon(canvas, "enter", cx, cy, u, dark ? 0xFF9DB7E8 : 0xFF3F86F0);
+                    break;
+                case "space":
+                    draw(canvas, "◂  " + k.label + "  ▸", cx, cy, 48 * u, text);
+                    icon(canvas, "globe", r - 30 * u, t + 27 * u, u, hint);
+                    break;
+                case "comma":
+                    draw(canvas, ",", cx, cy + 8 * u, 72 * u, text);
+                    icon(canvas, "smallmic", r - 22 * u, t + 27 * u, u, hint);
+                    break;
+                case "period":
+                    draw(canvas, ".", cx, cy + 4 * u, 72 * u, text);
+                    draw(canvas, "!?", r - 25 * u, t + 25 * u, 34 * u, hint);
+                    break;
+                default:
+                    String label = character && shift && page == LETTERS
+                            ? k.label.toUpperCase() : k.label;
+                    float size = character ? 82 * scale : label.length() > 4 ? 46 : 54;
+                    draw(canvas, label, cx, cy + (character ? 10 * u : 0), size * u, text);
+                    if (character && k.alt != null) {
+                        draw(canvas, k.alt, r - 21 * u, t + 24 * u, 34 * u, hint);
+                    }
+            }
         }
 
-        // Aperçu agrandi au-dessus de la touche, comme sur iPhone.
-        if (pressed != null && pressed.row >= 0 && pressed.id.equals("char")) {
+        // Aperçu agrandi au-dessus de la touche enfoncée.
+        if (pressed != null && pressed.row >= 0 && pressed.id.equals("char") && page != PANEL) {
             String label = longPressed && pressed.alt != null ? pressed.alt
                     : shift && page == LETTERS ? pressed.label.toUpperCase() : pressed.label;
-            float x = pressed.box.centerX(), y = pressed.box.top - 14 * dp;
-            paint.setColor(plain);
-            paint.setShadowLayer(5 * dp, 0, dp, 0x66000000);
-            canvas.drawRoundRect(x - 26 * dp, y - 26 * dp, x + 26 * dp, y + 22 * dp,
-                    9 * dp, 9 * dp, paint);
+            float x = pressed.box.centerX(), y = pressed.box.top - 45 * u;
+            fill(plain);
+            paint.setShadowLayer(14 * u, 0, 3 * u, 0x66000000);
+            canvas.drawRoundRect(x - 68 * u, y - 72 * u, x + 68 * u, y + 62 * u,
+                    24 * u, 24 * u, paint);
             paint.clearShadowLayer();
-            draw(canvas, label, x, y - 2 * dp, 32, text);
+            draw(canvas, label, x, y - 5 * u, 90 * u, text);
         }
 
         if (page != PANEL && pref("hand", 0) != 0) {
             float x = getWidth() * (pref("hand", 0) == 1 ? .91f : .09f);
-            draw(canvas, "⤢", x, TOOLBAR_DP * dp + keysHeight() / 2, 30, text);
+            draw(canvas, "⤢", x, toolbar + keysHeight() / 2, 80 * u, text);
         }
     }
 
-    private void draw(Canvas canvas, String s, float x, float y, float size, int color) {
+    private void fill(int color) {
+        paint.setStyle(Paint.Style.FILL);
         paint.setColor(color);
+    }
+
+    /** Taille du texte en pixels. */
+    private void draw(Canvas canvas, String s, float x, float y, float size, int color) {
+        fill(color);
         paint.setTextAlign(Paint.Align.CENTER);
-        paint.setTextSize(size * dp);
+        paint.setTextSize(size);
         canvas.drawText(s, x, y - (paint.ascent() + paint.descent()) / 2, paint);
+    }
+
+    /** Icônes au trait, dessinées autour de (0, 0) en unités de la maquette. */
+    private void icon(Canvas canvas, String name, float x, float y, float u, int color) {
+        canvas.save();
+        canvas.translate(x, y);
+        canvas.scale(u, u);
+        paint.setColor(color);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(6);
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setStrokeJoin(Paint.Join.ROUND);
+        Path path = new Path();
+        switch (name) {
+            case "grid":
+                for (int i = 0; i < 4; i++) {
+                    float left = i % 2 == 0 ? -25 : 5, top = i < 2 ? -25 : 5;
+                    canvas.drawRoundRect(left, top, left + 20, top + 20, 4, 4, paint);
+                }
+                break;
+            case "back":
+                line(canvas, -24, 0, 24, 0);
+                line(canvas, -24, 0, -4, -20);
+                line(canvas, -24, 0, -4, 20);
+                break;
+            case "paste":
+                canvas.drawRoundRect(-25, -22, 25, 30, 7, 7, paint);
+                canvas.drawRoundRect(-11, -30, 11, -16, 4, 4, paint);
+                line(canvas, -11, -4, 11, -4);
+                line(canvas, -11, 7, 11, 7);
+                line(canvas, -11, 18, 1, 18);
+                break;
+            case "smallmic":
+            case "voice":
+                if (name.equals("smallmic")) canvas.scale(.55f, .55f);
+                canvas.drawRoundRect(-13, -31, 13, 8, 13, 13, paint);
+                canvas.drawArc(-27, -28, 27, 22, 20, 140, false, paint);
+                line(canvas, 0, 22, 0, 31);
+                break;
+            case "search":
+                canvas.drawCircle(-4, -4, 23, paint);
+                line(canvas, 13, 13, 27, 27);
+                break;
+            case "shift":
+            case "shift_on":
+            case "capslock":
+                path.moveTo(0, -31);
+                path.lineTo(31, 1);
+                path.lineTo(15, 1);
+                path.lineTo(15, 27);
+                path.lineTo(-15, 27);
+                path.lineTo(-15, 1);
+                path.lineTo(-31, 1);
+                path.close();
+                if (!name.equals("shift")) paint.setStyle(Paint.Style.FILL_AND_STROKE);
+                canvas.drawPath(path, paint);
+                if (name.equals("capslock")) line(canvas, -15, 39, 15, 39);
+                break;
+            case "delete":
+                path.moveTo(-36, 0);
+                path.lineTo(-16, -26);
+                path.lineTo(34, -26);
+                path.lineTo(34, 26);
+                path.lineTo(-16, 26);
+                path.close();
+                canvas.drawPath(path, paint);
+                line(canvas, -2, -10, 18, 10);
+                line(canvas, -2, 10, 18, -10);
+                break;
+            case "enter":
+                path.moveTo(28, -22);
+                path.lineTo(28, 6);
+                path.lineTo(-28, 6);
+                canvas.drawPath(path, paint);
+                line(canvas, -28, 6, -12, -10);
+                line(canvas, -28, 6, -12, 22);
+                break;
+            case "smile":
+                canvas.drawCircle(0, 0, 30, paint);
+                canvas.drawArc(-17, -15, 17, 17, 30, 120, false, paint);
+                paint.setStyle(Paint.Style.FILL);
+                canvas.drawCircle(-11, -9, 4.5f, paint);
+                canvas.drawCircle(11, -9, 4.5f, paint);
+                break;
+            case "globe":
+                paint.setStrokeWidth(3);
+                canvas.drawCircle(0, 0, 17, paint);
+                canvas.drawOval(-8, -17, 8, 17, paint);
+                line(canvas, -17, 0, 17, 0);
+                break;
+        }
+        canvas.restore();
+        paint.setStyle(Paint.Style.FILL);
+    }
+
+    private void line(Canvas canvas, float x1, float y1, float x2, float y2) {
+        canvas.drawLine(x1, y1, x2, y2, paint);
     }
 
     private Key find(float x, float y) {
@@ -355,11 +520,12 @@ class KeyboardView extends View {
                 // Frappe rapide : la touche précédente est validée avant la suivante.
                 finish();
                 pointer = e.getPointerId(i);
+                downX = e.getX(i);
                 pressed = find(e.getX(i), e.getY(i));
                 if (pressed != null) {
                     feedback();
                     postDelayed(longPress, 350);
-                } else if (pref("hand", 0) != 0 && e.getY(i) > TOOLBAR_DP * dp) {
+                } else if (pref("hand", 0) != 0 && e.getY(i) > TOOLBAR * unit()) {
                     prefs.edit().putInt("hand", 0).apply(); // retour en pleine largeur
                     build();
                 }
@@ -367,7 +533,16 @@ class KeyboardView extends View {
                 break;
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_POINTER_UP:
-                if (e.getPointerId(i) == pointer) finish();
+                if (e.getPointerId(i) != pointer) break;
+                float moved = e.getX(i) - downX;
+                if (pressed != null && pressed.id.equals("space") && !longPressed
+                        && Math.abs(moved) > 130 * unit()) {
+                    release();
+                    prefs.edit().putInt("lang", (pref("lang", 0) + (moved > 0 ? 1 : 2)) % 3).apply();
+                    build();
+                } else {
+                    finish();
+                }
                 break;
             case MotionEvent.ACTION_CANCEL:
                 release();
@@ -395,7 +570,13 @@ class KeyboardView extends View {
         if (pressed == null) return;
         if (repeats(pressed.id)) {
             onRepeat();
-        } else if (pressed.id.equals("char") && pressed.alt != null) {
+        } else if (pressed.id.equals("space")) {
+            release();
+            service.switchKeyboard();
+        } else if (pressed.id.equals("comma")) {
+            release();
+            service.voice();
+        } else if (pressed.alt != null && page != PANEL) {
             longPressed = true;
             feedback();
             invalidate();
@@ -416,7 +597,7 @@ class KeyboardView extends View {
         if (k == null) return;
         if (!held) {
             tap(k);
-        } else if (k.id.equals("char")) {
+        } else if (k.alt != null && page != PANEL) {
             service.type(k.alt);
         }
     }
@@ -439,7 +620,9 @@ class KeyboardView extends View {
         switch (k.id) {
             case "panel": open(page == PANEL ? LETTERS : PANEL); break;
             case "voice": service.voice(); break;
-            case "switch": service.switchKeyboard(); break;
+            case "search": service.search(); break;
+            case "comma": service.type(","); break;
+            case "period": service.type("."); break;
             case "edit": open(page == EDIT ? LETTERS : EDIT); break;
             case "all": service.menu(android.R.id.selectAll); break;
             case "cut": service.menu(android.R.id.cut); break;

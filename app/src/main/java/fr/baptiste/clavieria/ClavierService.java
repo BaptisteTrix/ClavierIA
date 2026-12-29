@@ -1,5 +1,6 @@
 package fr.baptiste.clavieria;
 
+import android.app.SearchManager;
 import android.content.Intent;
 import android.inputmethodservice.InputMethodService;
 import android.view.Window;
@@ -124,10 +125,24 @@ public class ClavierService extends InputMethodService {
     void colorNavigationBar() {
         Window window = getWindow().getWindow();
         if (window == null || keyboard == null) return;
-        window.setNavigationBarColor(keyboard.background());
+        window.setNavigationBarColor(keyboard.navigationColor());
         View decor = window.getDecorView();
         // 0x10 = icônes sombres dans la barre de navigation.
         int flags = decor.getSystemUiVisibility() & ~0x10;
         decor.setSystemUiVisibility(keyboard.isDark() ? flags : flags | 0x10);
+    }
+
+    /** Recherche sur le web le texte sélectionné, seulement à la demande. */
+    void search() {
+        InputConnection ic = getCurrentInputConnection();
+        CharSequence selected = ic == null ? null : ic.getSelectedText(0);
+        Intent intent = new Intent(Intent.ACTION_WEB_SEARCH)
+                .putExtra(SearchManager.QUERY, selected == null ? "" : selected.toString())
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            startActivity(intent);
+        } catch (RuntimeException e) {
+            Toast.makeText(this, "Aucune application de recherche", Toast.LENGTH_SHORT).show();
+        }
     }
 }
