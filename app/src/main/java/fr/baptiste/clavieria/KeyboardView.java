@@ -12,10 +12,12 @@ import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowInsets;
+import android.widget.PopupWindow;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -43,9 +45,9 @@ class KeyboardView extends View {
     /** Menus d'appui long : lettre, rangée du haut, rangée du bas. */
     private static final String[][] POPUPS_EN = {
             {"a", "æ ã å ā", "@ à á â ä"},
-            {"e", "ē ė ę", "3 è é ê ë"},
-            {"u", "ū", "ù ú û ü 7"},
-            {"i", "ī į", "ì í î ï 8"},
+            {"e", "ē ê ë", "è 3 é"},
+            {"u", "ū û ü", "ù 7 ú"},
+            {"i", "ī î ï", "ì 8 í"},
             {"o", "õ ō ø œ", "ò ö ô ó 9"},
             {"y", "", "6 ÿ"},
             {"s", "", "# ß"},
@@ -73,6 +75,7 @@ class KeyboardView extends View {
     }
 
     private Popup popup;
+    private PopupWindow popupWindow;
     private float downY;
     private boolean action;
 
@@ -468,9 +471,7 @@ class KeyboardView extends View {
             }
         }
 
-        if (popup != null) {
-            drawPopup(canvas, dark, text);
-        } else if (pressed != null && pressed.row >= 0 && pressed.id.equals("char")) {
+        if (popup == null && pressed != null && pressed.row >= 0 && pressed.id.equals("char")) {
             // Aperçu agrandi au-dessus de la touche enfoncée.
             String label = shift && page == LETTERS ? pressed.label.toUpperCase() : pressed.label;
             float x = pressed.box.centerX(), y = pressed.box.top - 45 * u;
@@ -511,11 +512,6 @@ class KeyboardView extends View {
             }
         }
         float u = unit();
-        // Sur la première rangée il n'y a la place que pour une ligne.
-        if (k.row == 0 && !top.isEmpty()) {
-            bottom = bottom + " " + top;
-            top = "";
-        }
         Popup p = new Popup();
         p.rows = top.isEmpty() ? new String[][] {bottom.split(" ")}
                 : new String[][] {top.split(" "), bottom.split(" ")};
@@ -527,12 +523,37 @@ class KeyboardView extends View {
         p.column = p.startColumn;
         int columns = last.length;
         p.cellWidth = Math.min(113 * u, 1150 * u / columns);
-        p.cellHeight = 145 * u;
+        p.cellHeight = 175 * u;
         float width = columns * p.cellWidth;
         p.left = k.box.centerX() - (p.startColumn + .5f) * p.cellWidth;
         p.left = Math.max(20 * u, Math.min(p.left, getWidth() - 20 * u - width));
-        p.top = Math.max(4 * u, k.box.top - p.rows.length * p.cellHeight);
+        // Posée juste au-dessus de la touche ; peut dépasser en haut du clavier.
+        p.top = k.box.top + 17 * u - p.rows.length * p.cellHeight;
         popup = p;
+        showPopup();
+    }
+
+    /** Une fenêtre à part permet de dessiner au-dessus du clavier. */
+    private void showPopup() {
+        final Popup p = popup;
+        final int margin = Math.round(40 * unit()); // place pour l'ombre
+        int width = Math.round(p.rows[p.rows.length - 1].length * p.cellWidth) + 2 * margin;
+        int height = Math.round(p.rows.length * p.cellHeight) + 2 * margin;
+        View content = new View(getContext()) {
+            @Override
+            protected void onDraw(Canvas canvas) {
+                if (popup != p) return;
+                canvas.translate(margin - p.left, margin - p.top);
+                drawPopup(canvas, isDark(), isDark() ? 0xFFF0F0F0 : 0xFF1C1C1E);
+            }
+        };
+        popupWindow = new PopupWindow(content, width, height);
+        popupWindow.setClippingEnabled(false);
+        popupWindow.setTouchable(false); // le doigt reste suivi par le clavier
+        int[] origin = new int[2];
+        getLocationInWindow(origin);
+        popupWindow.showAtLocation(this, Gravity.NO_GRAVITY,
+                origin[0] + Math.round(p.left) - margin, origin[1] + Math.round(p.top) - margin);
     }
 
     /** La case choisie suit le déplacement du doigt. */
@@ -544,7 +565,7 @@ class KeyboardView extends View {
         int column = (int) Math.floor((wanted - p.rowLeft(row)) / p.cellWidth);
         p.row = row;
         p.column = Math.max(0, Math.min(column, p.rows[row].length - 1));
-        invalidate();
+        if (popupWindow != null) popupWindow.getContentView().invalidate();
     }
 
     private void drawPopup(Canvas canvas, boolean dark, int text) {
@@ -820,6 +841,10 @@ class KeyboardView extends View {
         removeCallbacks(repeat);
         pressed = null;
         popup = null;
+        if (popupWindow != null) {
+            popupWindow.dismiss();
+            popupWindow = null;
+        }
         pointer = -1;
         longPressed = false;
         invalidate();
