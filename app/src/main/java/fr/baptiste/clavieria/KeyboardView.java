@@ -29,7 +29,17 @@ import java.util.List;
  */
 class KeyboardView extends View {
     private static final int LETTERS = 0, SYMBOLS = 1, EMOJIS = 2, PANEL = 3, EDIT = 4,
-            SYMBOLS2 = 5, NUMPAD = 6, LANG = 7;
+            SYMBOLS2 = 5, NUMPAD = 6, LANG = 7,
+            VIBRATION = 8;
+    /** Le panneau de réglages est plus haut que les touches, pour rester lisible. */
+    private static final float PANEL_EXTRA = 250, SELECTOR = 105;
+    private static final String[] STYLES = {"Pastilles", "Tuiles", "Couleurs", "Liste"};
+    private static final int[] TINTS = {0xFF7F6BE0, 0xFF378ADD, 0xFF1D9E75, 0xFF4E9A2A,
+            0xFFD9772B, 0xFFC0519A, 0xFFD6504F, 0xFFB98A17, 0xFF378ADD, 0xFF7F6BE0,
+            0xFF1D9E75, 0xFF4E9A2A};
+    /** Niveaux d'intensité : durée et force (la durée sert aux vibreurs sans réglage de force). */
+    private static final long[] VIBRATION_MS = {15, 20, 25, 32, 40};
+    private static final int[] VIBRATION_FORCE = {50, 100, 150, 200, 255};
     private static final float WIDTH = 1190, TOOLBAR = 141, PADDING = 8, ROW = 177;
 
     private static final String[] LANGUAGES = {"EN·FR", "FR", "RU"};
@@ -97,6 +107,7 @@ class KeyboardView extends View {
         final float x, width; // en fraction de la largeur du clavier
         final int row;        // -1 : barre d'outils
         final RectF box = new RectF();
+        float y, height; // panneau de réglages : position en unités de la maquette
 
         Key(String id, String label, String alt, float x, float width, int row) {
             this.id = id;
@@ -283,24 +294,74 @@ class KeyboardView extends View {
             add("right", "→", null, 885, 1175, 2);
             add("abc", "ABC", null, 15, 595, 3);
             add("delete", "", null, 595, 1175, 3);
+        } else if (page == VIBRATION) {
+            add("vib_less", "−", null, 60, 330, 1);
+            add("vib_more", "+", null, 860, 1130, 1);
+            add("vib_toggle", "", null, 60, 1130, 2);
+            add("vib_done", "OK", null, 60, 1130, 3);
         } else {
-            String[][] tiles = {
-                    {"Thème", THEMES[pref("theme", 0)]}, {"Police", FONTS[pref("font", 0)]},
-                    {"Édition", "‹ I ›"}, {"Langue", LANGUAGES[pref("lang", 0)]},
-                    {"Chiffres", numberRow() ? "Oui" : "Non"},
-                    {"Son", pref("sound", 0) == 1 ? "Oui" : "Non"},
-                    {"Vibration", pref("vibration", 1) == 1 ? "Oui" : "Non"},
-                    {"Une main", HANDS[pref("hand", 0)]},
-                    {"Hauteur", SIZES[pref("height", 1)]}, {"Taille texte", SIZES[pref("textsize", 1)]},
-                    {"Symboles", "@"}, {"Réglages", "⚙"}};
-            for (int i = 0; i < TILES.length; i++) {
-                float left = 24 + (i % 4) * 286;
-                add(TILES[i], tiles[i][0], tiles[i][1], left, left + 284, i / 4);
-            }
+            buildPanel();
         }
         place();
         requestLayout();
         invalidate();
+    }
+
+    private void tile(String id, String label, String value, float left, float right,
+                      float y, float height) {
+        Key k = new Key(id, label, value, left / WIDTH, (right - left) / WIDTH, 0);
+        k.y = y;
+        k.height = height;
+        keys.add(k);
+    }
+
+    private void buildPanel() {
+        String[][] tiles = {
+                {"Thème", THEMES[pref("theme", 0)]}, {"Police", FONTS[pref("font", 0)]},
+                {"Édition", "Ouvrir"}, {"Langue", LANGUAGES[pref("lang", 0)]},
+                {"Chiffres", numberRow() ? "Oui" : "Non"},
+                {"Son", pref("sound", 0) == 1 ? "Oui" : "Non"},
+                {"Vibration", pref("vibration", 1) == 1 ? "Oui · " + (intensity() + 1) : "Non"},
+                {"Une main", HANDS[pref("hand", 0)]},
+                {"Hauteur", SIZES[pref("height", 1)]}, {"Taille texte", SIZES[pref("textsize", 1)]},
+                {"Symboles", "Ouvrir"}, {"Réglages", "Ouvrir"}};
+        float total = keysHeight() / unit() + PANEL_EXTRA;
+        float area = total - SELECTOR;
+        int style = pref("style", 3);
+        if (style == 3) {
+            float pills = area * .2f, row = area * .12f, last = area - pills - 5 * row;
+            int[] top = {4, 5, 6, 7}, list = {0, 1, 3, 8, 9}, bottom = {2, 10, 11};
+            for (int i = 0; i < top.length; i++) {
+                int t = top[i];
+                tile(TILES[t], tiles[t][0], tiles[t][1], 24 + i * 286, 24 + (i + 1) * 286, 0, pills);
+            }
+            for (int i = 0; i < list.length; i++) {
+                int t = list[i];
+                tile(TILES[t], tiles[t][0], tiles[t][1], 36, 1154, pills + i * row, row);
+            }
+            for (int i = 0; i < bottom.length; i++) {
+                int t = bottom[i];
+                float width = 1142f / 3;
+                tile(TILES[t], tiles[t][0], tiles[t][1], 24 + i * width, 24 + (i + 1) * width,
+                        pills + 5 * row, last);
+            }
+        } else {
+            int columns = style == 2 ? 2 : 4;
+            float height = area / (12 / columns), width = 1142f / columns;
+            for (int i = 0; i < TILES.length; i++) {
+                float left = 24 + (i % columns) * width;
+                tile(TILES[i], tiles[i][0], tiles[i][1], left, left + width,
+                        (i / columns) * height, height);
+            }
+        }
+        for (int i = 0; i < STYLES.length; i++) {
+            tile("style" + i, STYLES[i], null, 24 + i * 285.5f, 24 + (i + 1) * 285.5f,
+                    area, SELECTOR);
+        }
+    }
+
+    private int intensity() {
+        return pref("intensity", 4);
     }
 
     private void symbolsBottom(String before, String after) {
@@ -322,15 +383,18 @@ class KeyboardView extends View {
     }
 
     private void place() {
-        int hand = page == PANEL ? 0 : pref("hand", 0);
+        int hand = page == PANEL || page == VIBRATION ? 0 : pref("hand", 0);
         float width = getWidth() * (hand == 0 ? 1 : .82f);
         float left = hand == 2 ? getWidth() - width : 0;
         float toolbar = TOOLBAR * unit();
         float top = toolbar + PADDING * unit();
-        float height = page == PANEL ? keysHeight() / 3 : keysHeight() / rowCount();
+        float height = keysHeight() / rowCount();
         for (Key k : keys) {
             if (k.row < 0) {
                 k.box.set(k.x * getWidth(), 0, (k.x + k.width) * getWidth(), toolbar);
+            } else if (page == PANEL) {
+                k.box.set(k.x * getWidth(), top + k.y * unit(),
+                        (k.x + k.width) * getWidth(), top + (k.y + k.height) * unit());
             } else {
                 k.box.set(left + k.x * width, top + k.row * height,
                         left + (k.x + k.width) * width, top + (k.row + 1) * height);
@@ -340,7 +404,8 @@ class KeyboardView extends View {
 
     @Override
     protected void onMeasure(int widthSpec, int heightSpec) {
-        int height = Math.round((TOOLBAR + PADDING) * unit() + keysHeight()) + bottomInset;
+        float extra = page == PANEL ? PANEL_EXTRA * unit() : 0;
+        int height = Math.round((TOOLBAR + PADDING) * unit() + keysHeight() + extra) + bottomInset;
         setMeasuredDimension(MeasureSpec.getSize(widthSpec), height);
     }
 
@@ -383,6 +448,7 @@ class KeyboardView extends View {
         fill(navigationColor());
         canvas.drawRect(0, getHeight() - bottomInset, getWidth(), getHeight(), paint);
 
+        if (page == VIBRATION) drawIntensity(canvas, dark, text);
         for (Key k : keys) {
             float cx = k.box.centerX(), cy = k.box.centerY();
             if (k.row < 0) {
@@ -394,17 +460,24 @@ class KeyboardView extends View {
                     canvas.drawCircle(x, y, 53 * u, paint);
                 }
                 String name = !k.id.equals("panel") ? k.id
-                        : page == PANEL || page == LANG ? "back" : "grid";
+                        : page == PANEL || page == LANG || page == VIBRATION ? "back" : "grid";
                 icon(canvas, name, x, y, u, text);
                 continue;
             }
             if (page == PANEL) {
-                fill(k == pressed ? press : dark ? 0xFF3C3C3E : 0xFFFFFFFF);
-                float bottom = k.box.bottom - 62 * u;
-                canvas.drawRoundRect(k.box.left + 16 * u, k.box.top + 14 * u,
-                        k.box.right - 16 * u, bottom, 32 * u, 32 * u, paint);
-                draw(canvas, k.alt, cx, (k.box.top + 14 * u + bottom) / 2, 48 * u, text);
-                draw(canvas, k.label, cx, k.box.bottom - 30 * u, 38 * u, text);
+                drawTile(canvas, k, dark, text, press);
+                continue;
+            }
+
+            if (page == VIBRATION) {
+                boolean done = k.id.equals("vib_done");
+                fill(k == pressed ? press : done ? 0xFFAFC6F7 : dark ? 0xFF3C3C3E : 0xFFFFFFFF);
+                canvas.drawRoundRect(k.box.left, k.box.top + 14 * u, k.box.right,
+                        k.box.bottom - 14 * u, 50 * u, 50 * u, paint);
+                String label = !k.id.equals("vib_toggle") ? k.label
+                        : "Vibration : " + (pref("vibration", 1) == 1 ? "Oui" : "Non");
+                boolean sign = k.id.equals("vib_less") || k.id.equals("vib_more");
+                draw(canvas, label, cx, cy, (sign ? 90 : 52) * u, done ? 0xFF10203F : text);
                 continue;
             }
 
@@ -489,10 +562,110 @@ class KeyboardView extends View {
             draw(canvas, label, x, y - 5 * u, 90 * u, text);
         }
 
-        if (page != PANEL && pref("hand", 0) != 0) {
+        if (page != PANEL && page != VIBRATION && pref("hand", 0) != 0) {
             float x = getWidth() * (pref("hand", 0) == 1 ? .91f : .09f);
             draw(canvas, "⤢", x, toolbar + keysHeight() / 2, 80 * u, text);
         }
+    }
+
+    /** Titre et jauge à cinq barres de la page d'intensité. */
+    private void drawIntensity(Canvas canvas, boolean dark, int text) {
+        float u = unit();
+        float top = (TOOLBAR + PADDING) * u, row = rowHeight() * (numberRow() ? 1.25f : 1);
+        boolean on = pref("vibration", 1) == 1;
+        draw(canvas, "Intensité de la vibration : " + (intensity() + 1) + " / 5",
+                getWidth() / 2f, top + row / 2, 54 * u, text);
+        for (int i = 0; i < 5; i++) {
+            fill(on && i <= intensity() ? 0xFF3F86F0 : dark ? 0xFF4A4A4C : 0xFFCACCD1);
+            float left = (380 + i * 90) * u;
+            float bottom = top + 2 * row - 40 * u;
+            canvas.drawRoundRect(left, bottom - (40 + i * 20) * u, left + 66 * u, bottom,
+                    14 * u, 14 * u, paint);
+        }
+    }
+
+    private void drawTile(Canvas canvas, Key k, boolean dark, int text, int press) {
+        float u = unit();
+        float cx = k.box.centerX(), cy = k.box.centerY();
+        int card = dark ? 0xFF3C3C3E : 0xFFFFFFFF;
+        int muted = dark ? 0xFFA8A8AC : 0xFF6E6F73;
+        int accent = 0xFF3F86F0;
+        int style = pref("style", 3);
+        if (k.id.startsWith("style")) {
+            boolean chosen = k.id.equals("style" + style);
+            fill(chosen ? accent : k == pressed ? press : card);
+            canvas.drawRoundRect(k.box.left + 6 * u, k.box.top + 16 * u, k.box.right - 6 * u,
+                    k.box.bottom - 10 * u, 40 * u, 40 * u, paint);
+            draw(canvas, k.label, cx, cy + 3 * u, 36 * u, chosen ? 0xFFFFFFFF : text);
+            return;
+        }
+        int index = 0;
+        for (int i = 0; i < TILES.length; i++) {
+            if (TILES[i].equals(k.id)) index = i;
+        }
+        boolean on = k.id.equals("vibration") ? pref("vibration", 1) == 1
+                : (k.id.equals("numbers") || k.id.equals("sound") || k.id.equals("hand"))
+                && pref(k.id, 0) != 0;
+        String icon = "i_" + k.id;
+        float l = k.box.left + 10 * u, r = k.box.right - 10 * u;
+        float t = k.box.top + 8 * u, b = k.box.bottom - 8 * u;
+
+        if (style == 0) { // Pastilles
+            float radius = Math.min(k.box.height() * .34f, 100 * u);
+            float y = t + radius;
+            fill(on ? accent : k == pressed ? press : card);
+            canvas.drawCircle(cx, y, radius, paint);
+            icon(canvas, icon, cx, y, u * 1.3f, on ? 0xFFFFFFFF : text);
+            draw(canvas, k.label, cx, y + radius + 27 * u, 36 * u, text);
+            draw(canvas, k.alt, cx, y + radius + 68 * u, 31 * u, muted);
+        } else if (style == 1) { // Tuiles
+            fill(on ? accent : k == pressed ? press : card);
+            canvas.drawRoundRect(l, t, r, b, 36 * u, 36 * u, paint);
+            int color = on ? 0xFFFFFFFF : text;
+            icon(canvas, icon, cx, cy - 58 * u, u * 1.2f, color);
+            draw(canvas, k.label, cx, cy + 18 * u, 36 * u, color);
+            draw(canvas, k.alt, cx, cy + 65 * u, 33 * u, on ? 0xFFFFFFFF : accent);
+        } else if (style == 2) { // Couleurs
+            fill(k == pressed ? press : card);
+            canvas.drawRoundRect(l, t, r, b, 30 * u, 30 * u, paint);
+            float x = l + 68 * u;
+            fill(TINTS[index]);
+            canvas.drawRoundRect(x - 46 * u, cy - 46 * u, x + 46 * u, cy + 46 * u,
+                    24 * u, 24 * u, paint);
+            icon(canvas, icon, x, cy, u, 0xFFFFFFFF);
+            left(canvas, k.label, l + 140 * u, cy - 24 * u, 40 * u, text);
+            left(canvas, k.alt, l + 140 * u, cy + 27 * u, 34 * u, muted);
+        } else if (k.height > 0 && k.width > .5f) { // Liste : une ligne par réglage
+            fill(k == pressed ? press : card);
+            canvas.drawRect(k.box.left, k.box.top, k.box.right, k.box.bottom, paint);
+            if (!k.id.equals("theme")) {
+                fill(dark ? 0xFF55555A : 0xFFE2E3E6);
+                canvas.drawRect(k.box.left + 30 * u, k.box.top, k.box.right - 30 * u,
+                        k.box.top + 2 * u, paint);
+            }
+            icon(canvas, icon, k.box.left + 70 * u, cy, u, text);
+            left(canvas, k.label, k.box.left + 140 * u, cy, 42 * u, text);
+            paint.setTextAlign(Paint.Align.RIGHT);
+            fill(muted);
+            paint.setTextSize(40 * u);
+            canvas.drawText(k.alt + "  ›", k.box.right - 36 * u,
+                    cy - (paint.ascent() + paint.descent()) / 2, paint);
+        } else { // Liste : pastilles du haut et boutons du bas
+            boolean pill = index >= 4 && index <= 7;
+            fill(on ? accent : k == pressed ? press : card);
+            float radius = (pill ? 70 : 36) * u;
+            canvas.drawRoundRect(l, t + 4 * u, r, b - 4 * u, radius, radius, paint);
+            int color = on ? 0xFFFFFFFF : text;
+            icon(canvas, icon, cx, cy - 28 * u, u * 1.1f, color);
+            draw(canvas, k.label, cx, cy + 36 * u, 35 * u, color);
+        }
+    }
+
+    private void left(Canvas canvas, String s, float x, float y, float size, int color) {
+        fill(color);
+        paint.setTextAlign(Paint.Align.LEFT);
+        paint.setTextSize(size);
+        canvas.drawText(s, x, y - (paint.ascent() + paint.descent()) / 2, paint);
     }
 
     private String cased(String value) {
@@ -692,6 +865,70 @@ class KeyboardView extends View {
                 line(canvas, -28, 0, -8, 20);
                 line(canvas, -8, 20, 30, -20);
                 break;
+            case "i_theme":
+                canvas.drawCircle(0, 0, 14, paint);
+                for (int i = 0; i < 8; i++) {
+                    double angle = i * Math.PI / 4;
+                    float cos = (float) Math.cos(angle), sin = (float) Math.sin(angle);
+                    line(canvas, 23 * cos, 23 * sin, 30 * cos, 30 * sin);
+                }
+                break;
+            case "i_font": draw(canvas, "Aa", 0, 0, 50, color); break;
+            case "i_numbers": draw(canvas, "123", 0, 0, 40, color); break;
+            case "i_textsize": draw(canvas, "tT", 0, 0, 50, color); break;
+            case "i_symbols": draw(canvas, "@", 0, 0, 58, color); break;
+            case "i_edit":
+                line(canvas, 0, -24, 0, 24);
+                line(canvas, -9, -28, 9, -28);
+                line(canvas, -9, 28, 9, 28);
+                line(canvas, -30, 0, -20, -10);
+                line(canvas, -30, 0, -20, 10);
+                line(canvas, 30, 0, 20, -10);
+                line(canvas, 30, 0, 20, 10);
+                break;
+            case "i_lang":
+                canvas.drawCircle(0, 0, 28, paint);
+                canvas.drawOval(-13, -28, 13, 28, paint);
+                line(canvas, -28, 0, 28, 0);
+                break;
+            case "i_sound":
+                path.moveTo(-28, -10);
+                path.lineTo(-14, -10);
+                path.lineTo(3, -25);
+                path.lineTo(3, 25);
+                path.lineTo(-14, 10);
+                path.lineTo(-28, 10);
+                path.close();
+                canvas.drawPath(path, paint);
+                canvas.drawArc(-8, -16, 24, 16, -50, 100, false, paint);
+                canvas.drawArc(-18, -28, 36, 28, -45, 90, false, paint);
+                break;
+            case "i_vibration":
+                canvas.drawRoundRect(-14, -28, 14, 28, 7, 7, paint);
+                line(canvas, -27, -12, -27, 12);
+                line(canvas, 27, -12, 27, 12);
+                break;
+            case "i_hand":
+                canvas.drawRoundRect(-22, -28, 22, 28, 8, 8, paint);
+                line(canvas, -8, 12, 14, 12);
+                line(canvas, 4, 2, 14, 12);
+                break;
+            case "i_height":
+                line(canvas, 0, -28, 0, 28);
+                line(canvas, 0, -28, -11, -17);
+                line(canvas, 0, -28, 11, -17);
+                line(canvas, 0, 28, -11, 17);
+                line(canvas, 0, 28, 11, 17);
+                break;
+            case "i_settings":
+                canvas.drawCircle(0, 0, 9, paint);
+                canvas.drawCircle(0, 0, 21, paint);
+                for (int i = 0; i < 8; i++) {
+                    double angle = i * Math.PI / 4;
+                    float cos = (float) Math.cos(angle), sin = (float) Math.sin(angle);
+                    line(canvas, 22 * cos, 22 * sin, 29 * cos, 29 * sin);
+                }
+                break;
             case "smile":
                 canvas.drawCircle(0, 0, 30, paint);
                 canvas.drawArc(-17, -15, 17, 17, 30, 120, false, paint);
@@ -720,7 +957,7 @@ class KeyboardView extends View {
         for (Key k : keys) {
             if (k.box.contains(x, y)) return k;
             // Les bords des rangées décalées reviennent à la touche la plus proche.
-            if (y >= k.box.top && y < k.box.bottom) {
+            if (page != PANEL && y >= k.box.top && y < k.box.bottom) {
                 float d = Math.abs(x - k.box.centerX());
                 if (d < bestDistance && d < k.box.width()) {
                     bestDistance = d;
@@ -745,9 +982,14 @@ class KeyboardView extends View {
                 pressed = find(e.getX(i), e.getY(i));
                 if (pressed != null) {
                     // Effacer vibre au moment de la suppression (voir tap).
-                    if (!pressed.id.equals("delete")) feedback();
+                    // Les boutons d'intensité font sentir le nouveau niveau (voir tap).
+                    if (!pressed.id.equals("delete") && !pressed.id.equals("vib_less")
+                            && !pressed.id.equals("vib_more")) {
+                        feedback();
+                    }
                     postDelayed(longPress, 350);
-                } else if (pref("hand", 0) != 0 && e.getY(i) > TOOLBAR * unit()) {
+                } else if (page != PANEL && page != VIBRATION && pref("hand", 0) != 0
+                        && e.getY(i) > TOOLBAR * unit()) {
                     prefs.edit().putInt("hand", 0).apply(); // retour en pleine largeur
                     build();
                 }
@@ -791,7 +1033,8 @@ class KeyboardView extends View {
         Vibrator vibrator = (Vibrator) getContext().getSystemService(Context.VIBRATOR_SERVICE);
         if (vibrator != null && vibrator.hasVibrator()) {
             // Classée comme notification : les vibrations « tactiles » sont souvent filtrées.
-            vibrator.vibrate(VibrationEffect.createOneShot(40, 255), new AudioAttributes.Builder()
+            vibrator.vibrate(VibrationEffect.createOneShot(
+                    VIBRATION_MS[intensity()], VIBRATION_FORCE[intensity()]), new AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_NOTIFICATION)
                     .build());
         }
@@ -811,6 +1054,9 @@ class KeyboardView extends View {
             release();
             feedback();
             open(LANG);
+        } else if (pressed.id.equals("vibration")) {
+            release();
+            open(VIBRATION);
         } else if (pressed.id.equals("comma")) {
             release();
             service.voice();
@@ -881,7 +1127,25 @@ class KeyboardView extends View {
         awaitingSpace = page == SYMBOLS && k.id.equals("char")
                 && (k.label.equals("?") || k.label.equals("&"));
         switch (k.id) {
-            case "panel": open(page == PANEL || page == LANG ? LETTERS : PANEL); break;
+            case "panel":
+                open(page == PANEL || page == LANG ? LETTERS : PANEL);
+                break;
+            case "style0":
+            case "style1":
+            case "style2":
+            case "style3":
+                prefs.edit().putInt("style", k.id.charAt(5) - '0').apply();
+                build();
+                break;
+            case "vib_less":
+            case "vib_more":
+                int level = intensity() + (k.id.equals("vib_more") ? 1 : -1);
+                prefs.edit().putInt("intensity", Math.max(0, Math.min(level, 4)))
+                        .putInt("vibration", 1).apply();
+                vibrate();
+                break;
+            case "vib_toggle": cycle("vibration", 1, 2); break;
+            case "vib_done": open(PANEL); break;
             case "symbols2": open(SYMBOLS2); break;
             case "numpad": open(NUMPAD); break;
             case "lang0":
