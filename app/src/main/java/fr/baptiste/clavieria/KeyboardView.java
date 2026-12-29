@@ -524,7 +524,8 @@ class KeyboardView extends View {
                 downX = e.getX(i);
                 pressed = find(e.getX(i), e.getY(i));
                 if (pressed != null) {
-                    feedback();
+                    // Effacer vibre au moment de la suppression (voir tap).
+                    if (!pressed.id.equals("delete")) feedback();
                     postDelayed(longPress, 350);
                 } else if (pref("hand", 0) != 0 && e.getY(i) > TOOLBAR * unit()) {
                     prefs.edit().putInt("hand", 0).apply(); // retour en pleine largeur
@@ -598,7 +599,7 @@ class KeyboardView extends View {
         if (pressed == null) return;
         longPressed = true;
         tap(pressed);
-        postDelayed(repeat, 60);
+        postDelayed(repeat, 80);
     }
 
     private void finish() {
@@ -643,7 +644,10 @@ class KeyboardView extends View {
             case "right": service.arrow(KeyEvent.KEYCODE_DPAD_RIGHT); break;
             case "up": service.arrow(KeyEvent.KEYCODE_DPAD_UP); break;
             case "down": service.arrow(KeyEvent.KEYCODE_DPAD_DOWN); break;
-            case "delete": service.delete(); break;
+            case "delete":
+                service.delete();
+                feedback();
+                break;
             case "enter": service.enter(); break;
             case "space": service.space(); break;
             case "symbols": open(SYMBOLS); break;
