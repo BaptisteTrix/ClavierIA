@@ -823,6 +823,8 @@ class KeyboardView extends View {
     private void onRepeat() {
         if (pressed == null) return;
         longPressed = true;
+        // La répétition s'arrête quand il n'y a plus de texte.
+        if (pressed.id.equals("delete") && !service.canDelete()) return;
         tap(pressed);
         postDelayed(repeat, 80);
     }
@@ -889,8 +891,9 @@ class KeyboardView extends View {
             case "up": service.arrow(KeyEvent.KEYCODE_DPAD_UP); break;
             case "down": service.arrow(KeyEvent.KEYCODE_DPAD_DOWN); break;
             case "delete":
+                boolean erases = service.canDelete();
                 service.delete();
-                feedback();
+                if (erases) feedback(); // pas de vibration quand il n'y a plus rien
                 break;
             case "enter": service.enter(); break;
             case "space":
@@ -930,6 +933,10 @@ class KeyboardView extends View {
                 boolean upper = page == LETTERS && shift;
                 if (upper && !capsLock) shift = false;
                 service.type(upper ? k.label.toUpperCase() : k.label);
+                if (page == SYMBOLS && k.label.equals("?")) {
+                    open(LETTERS);
+                    service.updateShift();
+                }
         }
         invalidate();
     }
