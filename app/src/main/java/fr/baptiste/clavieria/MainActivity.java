@@ -55,6 +55,15 @@ public class MainActivity extends Activity {
         status = new TextView(this);
         page.addView(status);
 
+        TextView version = new TextView(this);
+        try {
+            version.setText("Version installée : "
+                    + getPackageManager().getPackageInfo(getPackageName(), 0).versionName);
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+            version.setText("Version inconnue");
+        }
+        page.addView(version);
+
         setContentView(page);
     }
 

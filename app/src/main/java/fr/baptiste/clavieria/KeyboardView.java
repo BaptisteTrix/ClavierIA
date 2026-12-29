@@ -8,6 +8,7 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
+import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
@@ -564,7 +565,10 @@ class KeyboardView extends View {
     private void vibrate() {
         Vibrator vibrator = (Vibrator) getContext().getSystemService(Context.VIBRATOR_SERVICE);
         if (vibrator != null && vibrator.hasVibrator()) {
-            vibrator.vibrate(VibrationEffect.createOneShot(20, VibrationEffect.DEFAULT_AMPLITUDE));
+            // Classée comme notification : les vibrations « tactiles » sont souvent filtrées.
+            vibrator.vibrate(VibrationEffect.createOneShot(40, 255), new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                    .build());
         }
     }
 
