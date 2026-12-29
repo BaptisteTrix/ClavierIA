@@ -15,6 +15,8 @@ import android.widget.Toast;
 
 public class ClavierService extends InputMethodService {
     private KeyboardView keyboard;
+    /** Vrai juste après l'espace ajouté automatiquement derrière un point. */
+    private boolean autoSpaced;
 
     @Override
     public View onCreateInputView() {
@@ -25,6 +27,7 @@ public class ClavierService extends InputMethodService {
     @Override
     public void onStartInputView(EditorInfo info, boolean restarting) {
         super.onStartInputView(info, restarting);
+        autoSpaced = false;
         int type = info.inputType & InputType.TYPE_MASK_CLASS;
         boolean numeric = type == InputType.TYPE_CLASS_NUMBER
                 || type == InputType.TYPE_CLASS_PHONE
@@ -51,18 +54,37 @@ public class ClavierService extends InputMethodService {
         EditorInfo info = getCurrentInputEditorInfo();
         if (keyboard == null || ic == null || info == null) return;
         keyboard.setAutoShift(info.inputType != InputType.TYPE_NULL
-                && ic.getCursorCapsMode(info.inputType) != 0);
+                && (ic.getCursorCapsMode(info.inputType) != 0 || isProse() && afterPeriod(ic)));
     }
 
-    void type(String text) {
+    private static boolean afterPeriod(InputConnection ic) {
+        CharSequence before = ic.getTextBeforeCursor(2, 0);
+        return before != null && before.toString().equals(". ");
+    }
+
+    /** Retourne vrai si un espace a été ajouté derrière un point. */
+    boolean type(String text) {
+        autoSpaced = false;
         InputConnection ic = getCurrentInputConnection();
-        if (ic == null) return;
+        if (ic == null) return false;
+        if (text.equals(".") && isProse()) {
+            // Points de suspension : le nouveau point se colle au précédent.
+            if (afterPeriod(ic)) ic.deleteSurroundingText(1, 0);
+            CharSequence before = ic.getTextBeforeCursor(1, 0);
+            // Pas d'espace après un chiffre, pour garder « 3.14 ».
+            if (before != null && before.length() == 1 && !Character.isDigit(before.charAt(0))) {
+                ic.commitText(". ", 1);
+                autoSpaced = true;
+                return true;
+            }
+        }
         // Une lettre tapée juste après une virgule en est séparée par un espace.
         if (text.length() == 1 && Character.isLetter(text.charAt(0)) && isProse()) {
             CharSequence before = ic.getTextBeforeCursor(1, 0);
             if (before != null && before.toString().equals(",")) text = " " + text;
         }
         ic.commitText(text, 1);
+        return false;
     }
 
     /** Faux pour les adresses et les mots de passe, où il ne faut rien ajouter. */
@@ -95,6 +117,7 @@ public class ClavierService extends InputMethodService {
     }
 
     void delete() {
+        autoSpaced = false;
         // Un évènement touche gère la sélection et les emojis correctement.
         sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
     }
@@ -126,6 +149,11 @@ public class ClavierService extends InputMethodService {
     void space() {
         InputConnection ic = getCurrentInputConnection();
         if (ic == null) return;
+        // L'espace est déjà là après un point : on n'en ajoute pas un second.
+        if (autoSpaced && afterPeriod(ic)) {
+            autoSpaced = false;
+            return;
+        }
         CharSequence before = ic.getTextBeforeCursor(2, 0);
         if (before != null && before.length() == 2 && before.charAt(1) == ' '
                 && Character.isLetterOrDigit(before.charAt(0))) {

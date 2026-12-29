@@ -10,6 +10,7 @@ import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.media.AudioAttributes;
 import android.media.AudioManager;
+import android.os.SystemClock;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.view.Gravity;
@@ -78,6 +79,7 @@ class KeyboardView extends View {
 
     private Popup popup;
     private boolean awaitingSpace;
+    private long repeatStart, lastVibration;
     private PopupWindow popupWindow;
     private float downY;
     private boolean action;
@@ -803,6 +805,7 @@ class KeyboardView extends View {
     private void onLongPress() {
         if (pressed == null) return;
         if (repeats(pressed.id)) {
+            repeatStart = SystemClock.uptimeMillis();
             onRepeat();
         } else if (pressed.id.equals("space")) {
             release();
@@ -826,7 +829,10 @@ class KeyboardView extends View {
         // La répétition s'arrête quand il n'y a plus de texte.
         if (pressed.id.equals("delete") && !service.canDelete()) return;
         tap(pressed);
-        postDelayed(repeat, 80);
+        // Effacer accélère par paliers tant que la touche reste enfoncée.
+        long held = SystemClock.uptimeMillis() - repeatStart;
+        int delay = !pressed.id.equals("delete") ? 80 : held < 1200 ? 60 : held < 2800 ? 35 : 18;
+        postDelayed(repeat, delay);
     }
 
     private void finish() {
@@ -837,11 +843,18 @@ class KeyboardView extends View {
         if (k == null) return;
         if (chosen != null) {
             if (shift && !capsLock) shift = false;
-            service.type(chosen);
+            typeAndRefresh(chosen);
             invalidate();
         } else if (!held) {
             tap(k);
         }
+    }
+
+    private void typeAndRefresh(String text) {
+        if (!service.type(text)) return;
+        // Un point vient d'ajouter un espace : lettres en majuscule.
+        if (page != LETTERS) open(LETTERS);
+        service.updateShift();
     }
 
     private void release() {
@@ -881,7 +894,7 @@ class KeyboardView extends View {
             case "search": service.search(); break;
             case "switch": service.switchKeyboard(); break;
             case "comma": service.type(","); break;
-            case "period": service.type("."); break;
+            case "period": typeAndRefresh("."); break;
             case "edit": open(page == EDIT ? LETTERS : EDIT); break;
             case "all": service.menu(android.R.id.selectAll); break;
             case "cut": service.menu(android.R.id.cut); break;
@@ -894,7 +907,12 @@ class KeyboardView extends View {
             case "delete":
                 boolean erases = service.canDelete();
                 service.delete();
-                if (erases) feedback(); // pas de vibration quand il n'y a plus rien
+                // Pas de vibration sur un champ vide, ni continue pendant la répétition rapide.
+                long now2 = SystemClock.uptimeMillis();
+                if (erases && now2 - lastVibration >= 80) {
+                    lastVibration = now2;
+                    feedback();
+                }
                 break;
             case "enter": service.enter(); break;
             case "space":
@@ -933,7 +951,7 @@ class KeyboardView extends View {
             default:
                 boolean upper = page == LETTERS && shift;
                 if (upper && !capsLock) shift = false;
-                service.type(upper ? k.label.toUpperCase() : k.label);
+                typeAndRefresh(upper ? k.label.toUpperCase() : k.label);
                 // L'apostrophe ramène tout de suite aux lettres.
                 if (page == SYMBOLS && k.label.equals("'")) {
                     open(LETTERS);
