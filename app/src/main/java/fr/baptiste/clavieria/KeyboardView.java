@@ -9,7 +9,8 @@ import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.media.AudioManager;
-import android.view.HapticFeedbackConstants;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
@@ -81,7 +82,6 @@ class KeyboardView extends View {
         super(service);
         this.service = service;
         prefs = service.getSharedPreferences("clavier", Context.MODE_PRIVATE);
-        setHapticFeedbackEnabled(true);
         build();
     }
 
@@ -552,12 +552,19 @@ class KeyboardView extends View {
     }
 
     private void feedback() {
-        if (pref("vibration", 1) == 1) {
-            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-        }
+        if (pref("vibration", 1) == 1) vibrate();
         if (pref("sound", 0) == 1) {
             ((AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE))
                     .playSoundEffect(AudioManager.FX_KEYPRESS_STANDARD, 0.5f);
+        }
+    }
+
+    /** Pilote le vibreur directement, même si le retour tactile d'Android est coupé. */
+    @SuppressWarnings("deprecation")
+    private void vibrate() {
+        Vibrator vibrator = (Vibrator) getContext().getSystemService(Context.VIBRATOR_SERVICE);
+        if (vibrator != null && vibrator.hasVibrator()) {
+            vibrator.vibrate(VibrationEffect.createOneShot(20, VibrationEffect.DEFAULT_AMPLITUDE));
         }
     }
 
