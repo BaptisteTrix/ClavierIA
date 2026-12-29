@@ -18,12 +18,13 @@ class Glide {
     private static final float REACH = 1.3f;
 
     private static final class Word {
-        final String text, letters;
+        final String text, letters, plain;
         final int rank;
 
         Word(String text, String letters, int rank) {
             this.text = text;
             this.letters = letters;
+            plain = plain(text);
             this.rank = rank;
         }
     }
@@ -46,6 +47,86 @@ class Glide {
         for (int rank = 0; (line = reader.readLine()) != null; rank++) {
             words.add(new Word(line, letters(line), rank));
         }
+    }
+
+    /** Le mot sans accents, apostrophes ni traits d'union, pour le correcteur. */
+    static String plain(String word) {
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < word.length(); i++) {
+            char c = Character.toLowerCase(word.charAt(i));
+            if (!Character.isLetter(c)) continue;
+            if (c == 'œ') out.append("oe");
+            else if (c == 'æ') out.append("ae");
+            else if (c == 'й') out.append(c);
+            else out.append(Normalizer.normalize(String.valueOf(c), Normalizer.Form.NFD).charAt(0));
+        }
+        return out.toString();
+    }
+
+    /**
+     * Correcteur : mots qui corrigent ou complètent ce qui est tapé, le plus probable en premier.
+     * Une erreur sur une touche voisine compte moins qu'une autre.
+     */
+    static List<String> suggest(List<Glide> dictionaries, Map<Character, float[]> keys,
+                                String typed, int count) {
+        List<Match> best = new ArrayList<>();
+        String t = plain(typed);
+        if (t.isEmpty()) return new ArrayList<>();
+        double allowed = t.length() < 3 ? 0 : t.length() < 6 ? 1 : 2;
+        for (Glide dictionary : dictionaries) {
+            for (Word w : dictionary.words) {
+                double cost;
+                if (w.plain.startsWith(t)) {
+                    int more = w.plain.length() - t.length();
+                    cost = more == 0 ? 0 : 1.6 + .12 * more;
+                } else {
+                    if (allowed == 0 || Math.abs(w.plain.length() - t.length()) > allowed) continue;
+                    double errors = distance(t, w.plain, keys, allowed);
+                    if (errors > allowed) continue;
+                    cost = 3.2 * errors;
+                }
+                double score = cost + .55 * Math.log(w.rank + 10);
+                // « très » passe devant « tres » : l'accent oublié est la faute la plus courante.
+                if (cost == 0 && !w.text.equals(w.plain)) score -= .3;
+                add(best, new Match(w.text, score), count);
+            }
+        }
+        List<String> out = new ArrayList<>();
+        for (Match m : best) out.add(m.text);
+        return out;
+    }
+
+    /** Lettres ajoutées, oubliées, remplacées ou inversées. */
+    private static double distance(String a, String b, Map<Character, float[]> keys, double max) {
+        double[] before = new double[b.length() + 1], previous = new double[b.length() + 1];
+        double[] current = new double[b.length() + 1];
+        for (int j = 0; j <= b.length(); j++) previous[j] = j;
+        for (int i = 1; i <= a.length(); i++) {
+            current[0] = i;
+            double lowest = i;
+            for (int j = 1; j <= b.length(); j++) {
+                char x = a.charAt(i - 1), y = b.charAt(j - 1);
+                double replace = 0;
+                if (x != y) {
+                    float[] p = keys.get(x), q = keys.get(y);
+                    replace = p != null && q != null
+                            && Math.hypot(p[0] - q[0], p[1] - q[1]) < 1.8 ? .7 : 1;
+                }
+                double d = Math.min(previous[j - 1] + replace,
+                        Math.min(previous[j], current[j - 1]) + 1);
+                if (i > 1 && j > 1 && x == b.charAt(j - 2) && a.charAt(i - 2) == y) {
+                    d = Math.min(d, before[j - 2] + .7);
+                }
+                current[j] = d;
+                lowest = Math.min(lowest, d);
+            }
+            if (lowest > max) return lowest;
+            double[] spare = before;
+            before = previous;
+            previous = current;
+            current = spare;
+        }
+        return previous[b.length()];
     }
 
     /** Les lettres à parcourir : sans accents ni apostrophes, doubles lettres réunies. */

@@ -149,6 +149,9 @@ class KeyboardView extends View {
     private final ExecutorService guesser = Executors.newSingleThreadExecutor();
     private boolean guessing;
     private int glideNumber, guessedSize;
+    private volatile int wordNumber;
+    /** Vrai si la barre montre les propositions d'un mot glissé. */
+    private boolean glideSuggestions;
     private boolean gliding, movingCursor;
     private float cursorX;
 
@@ -271,9 +274,7 @@ class KeyboardView extends View {
         }
     }
 
-    private void build() {
-        if (dictionaries != null) loadDictionaries();
-        keys.clear();
+    private void addToolbar() {
         add("panel", "", null, 0, 165, -1);
         if (suggestions.isEmpty() || page != LETTERS) {
             add("paste", "", null, 170, 340, -1);
@@ -285,6 +286,69 @@ class KeyboardView extends View {
             }
         }
         add("search", "", null, 1014, 1190, -1);
+    }
+
+    /** Renouvelle la barre du haut sans toucher aux touches en cours d'appui. */
+    private void updateStrip() {
+        keys.removeIf(k -> k.row < 0);
+        addToolbar();
+        place();
+        invalidate();
+    }
+
+    /** Actualise les propositions du correcteur après chaque changement du texte. */
+    void textChanged() {
+        if (gliding || page != LETTERS) return;
+        // Juste après un mot glissé, ses autres propositions restent affichées.
+        if (glideSuggestions && service.hasGlided()) return;
+        final String word = service.currentWord();
+        final int number = ++wordNumber;
+        if (word.isEmpty()) {
+            showCorrections(word, new ArrayList<>());
+            return;
+        }
+        final Map<Character, float[]> centres = centres();
+        final List<Glide> loaded = loaded();
+        guesser.execute(() -> {
+            if (number != wordNumber) return; // une autre lettre est déjà arrivée
+            List<String> found = Glide.suggest(loaded, centres, word, 3);
+            post(() -> {
+                if (number == wordNumber && !gliding) showCorrections(word, found);
+            });
+        });
+    }
+
+    /** Au centre la meilleure proposition, à gauche ce qui est tapé tel quel. */
+    private void showCorrections(String word, List<String> found) {
+        List<String> words = new ArrayList<>();
+        if (!word.isEmpty()) {
+            boolean first = Character.isUpperCase(word.charAt(0));
+            boolean all = word.length() > 1 && word.equals(word.toUpperCase());
+            for (String w : found) {
+                if (all) w = w.toUpperCase();
+                else if (first) w = w.substring(0, 1).toUpperCase() + w.substring(1);
+                words.add(w);
+            }
+            if (words.isEmpty()) {
+                words.add(word);
+            } else if (!words.get(0).equals(word)) {
+                words.remove(word);
+                words.add(1, word);
+            }
+            while (words.size() > 3) words.remove(words.size() - 1);
+        }
+        if (words.equals(suggestions) && !glideSuggestions) return;
+        glideSuggestions = false;
+        chosenSuggestion = 0;
+        suggestions.clear();
+        suggestions.addAll(words);
+        updateStrip();
+    }
+
+    private void build() {
+        if (dictionaries != null) loadDictionaries();
+        keys.clear();
+        addToolbar();
 
         if (page == LETTERS) {
             int lang = pref("lang", 0);
@@ -908,6 +972,8 @@ class KeyboardView extends View {
             suggestions.add(word);
         }
         chosenSuggestion = 0;
+        glideSuggestions = true;
+        wordNumber++;
         if (!suggestions.isEmpty()) {
             if (!capsLock) shift = false;
             service.glide(suggestions.get(0));
@@ -1367,6 +1433,7 @@ class KeyboardView extends View {
         if (chosen != null) {
             if (shift && !capsLock) shift = false;
             typeAndRefresh(chosen);
+            post(this::textChanged);
             invalidate();
         } else if (!held) {
             tap(k);
@@ -1409,16 +1476,19 @@ class KeyboardView extends View {
         awaitingSpace = page == SYMBOLS && k.id.equals("char")
                 && (k.label.equals("?") || k.label.equals("&"));
         if (k.id.startsWith("sugg")) {
-            chosenSuggestion = k.id.charAt(4) - '0';
-            service.replaceGlided(suggestions.get(chosenSuggestion));
+            int index = k.id.charAt(4) - '0';
+            if (index >= suggestions.size()) return;
+            if (glideSuggestions) {
+                chosenSuggestion = index;
+                service.replaceGlided(suggestions.get(index));
+            } else {
+                service.complete(suggestions.get(index));
+                post(this::textChanged);
+            }
             invalidate();
             return;
         }
-        // Toute autre touche referme les propositions.
-        if (!suggestions.isEmpty() && !k.id.equals("shift")) {
-            suggestions.clear();
-            build();
-        }
+        if (!k.id.equals("shift")) post(this::textChanged);
         switch (k.id) {
             case "panel":
                 open(page == PANEL || page == LANG ? LETTERS : PANEL);
