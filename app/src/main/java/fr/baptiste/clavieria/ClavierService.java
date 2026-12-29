@@ -52,7 +52,32 @@ public class ClavierService extends InputMethodService {
 
     void type(String text) {
         InputConnection ic = getCurrentInputConnection();
-        if (ic != null) ic.commitText(text, 1);
+        if (ic == null) return;
+        // Une lettre tapée juste après une virgule en est séparée par un espace.
+        if (text.length() == 1 && Character.isLetter(text.charAt(0)) && isProse()) {
+            CharSequence before = ic.getTextBeforeCursor(1, 0);
+            if (before != null && before.toString().equals(",")) text = " " + text;
+        }
+        ic.commitText(text, 1);
+    }
+
+    /** Faux pour les adresses et les mots de passe, où il ne faut rien ajouter. */
+    private boolean isProse() {
+        EditorInfo info = getCurrentInputEditorInfo();
+        if (info == null || (info.inputType & InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT) {
+            return false;
+        }
+        switch (info.inputType & InputType.TYPE_MASK_VARIATION) {
+            case InputType.TYPE_TEXT_VARIATION_URI:
+            case InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS:
+            case InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS:
+            case InputType.TYPE_TEXT_VARIATION_PASSWORD:
+            case InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD:
+            case InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD:
+                return false;
+            default:
+                return true;
+        }
     }
 
     void delete() {
