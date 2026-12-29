@@ -24,4 +24,5 @@ Le clavier n'envoie ni n'enregistre ce qui est tapé.
 - Glisser sur la barre d'espace : changer de langue (EN·FR en QWERTY, FR en AZERTY, RU).
 - Appui long : espace = choisir un autre clavier, virgule = saisie vocale, lettre = caractère en coin.
 - Deux appuis sur ⇧ : verrouillage des majuscules. Deux espaces : point.
+- Une lettre tapée après une virgule est précédée d'un espace (sauf adresses et mots de passe).
 - Loupe : recherche web du texte sélectionné.
