@@ -629,8 +629,10 @@ class KeyboardView extends View {
             }
 
             boolean character = k.id.equals("char");
-            boolean light = character || k.id.equals("space") || page == EMOJIS && k.row < 3
-                    && !k.id.equals("delete");
+            // Virgule et point gardent leur gris sur les pages de symboles.
+            boolean punctuation = (page == SYMBOLS || page == SYMBOLS2) && k.row == 3;
+            boolean light = character && !punctuation || k.id.equals("space")
+                    || page == EMOJIS && k.row < 3 && !k.id.equals("delete");
             float l = k.box.left + 8 * u, r = k.box.right - 8 * u;
             float t = k.box.top + rowHeight() * 17.5f / ROW;
             float b = k.box.bottom - rowHeight() * 17.5f / ROW;
