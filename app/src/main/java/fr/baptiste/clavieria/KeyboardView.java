@@ -38,8 +38,8 @@ class KeyboardView extends View {
             0xFFD9772B, 0xFFC0519A, 0xFFD6504F, 0xFFB98A17, 0xFF378ADD, 0xFF7F6BE0,
             0xFF1D9E75, 0xFF4E9A2A};
     /** Niveaux d'intensité : durée et force (la durée sert aux vibreurs sans réglage de force). */
-    private static final long[] VIBRATION_MS = {15, 20, 25, 32, 40};
-    private static final int[] VIBRATION_FORCE = {50, 100, 150, 200, 255};
+    private static final long[] VIBRATION_MS = {25, 40, 55, 75, 100};
+    private static final int[] VIBRATION_FORCE = {180, 255, 255, 255, 255};
     private static final float WIDTH = 1190, TOOLBAR = 141, PADDING = 8, ROW = 177;
 
     private static final String[] LANGUAGES = {"EN·FR", "FR", "RU"};
@@ -361,7 +361,7 @@ class KeyboardView extends View {
     }
 
     private int intensity() {
-        return pref("intensity", 4);
+        return pref("vibrationLevel", 1);
     }
 
     private void symbolsBottom(String before, String after) {
@@ -1140,7 +1140,7 @@ class KeyboardView extends View {
             case "vib_less":
             case "vib_more":
                 int level = intensity() + (k.id.equals("vib_more") ? 1 : -1);
-                prefs.edit().putInt("intensity", Math.max(0, Math.min(level, 4)))
+                prefs.edit().putInt("vibrationLevel", Math.max(0, Math.min(level, 4)))
                         .putInt("vibration", 1).apply();
                 vibrate();
                 break;
