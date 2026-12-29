@@ -23,7 +23,7 @@ Le clavier n'envoie ni n'enregistre ce qui est tapé.
 - Bouton grille : paramètres (thème, police, édition, langue, chiffres, son, vibration, une main, tailles).
 - Glisser sur la barre d'espace : changer de langue (EN·FR en QWERTY, FR en AZERTY, RU).
 - Appui long : espace = langue ou autre clavier, virgule = saisie vocale, lettre ou point = menu (glisser pour choisir).
-- Apostrophe puis espace sur la page des symboles : retour aux lettres.
+- Page des symboles : l'apostrophe ramène aux lettres ; « ? » ou « & » puis espace aussi.
 - ?123, =\\< et 123 : symboles et pavé numérique.
 - Deux appuis sur ⇧ : verrouillage des majuscules. Deux espaces : point.
 - Une lettre tapée après une virgule est précédée d'un espace (sauf adresses et mots de passe).

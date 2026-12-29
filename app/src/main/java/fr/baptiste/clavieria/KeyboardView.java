@@ -77,7 +77,7 @@ class KeyboardView extends View {
     private static final float POPUP_PADDING = 25;
 
     private Popup popup;
-    private boolean apostrophe;
+    private boolean awaitingSpace;
     private PopupWindow popupWindow;
     private float downY;
     private boolean action;
@@ -179,7 +179,7 @@ class KeyboardView extends View {
     void reset(boolean numeric, boolean validate) {
         release();
         action = validate;
-        apostrophe = false;
+        awaitingSpace = false;
         page = numeric ? SYMBOLS : LETTERS;
         shift = false;
         capsLock = false;
@@ -823,6 +823,8 @@ class KeyboardView extends View {
     private void onRepeat() {
         if (pressed == null) return;
         longPressed = true;
+        // La répétition s'arrête quand il n'y a plus de texte.
+        if (pressed.id.equals("delete") && !service.canDelete()) return;
         tap(pressed);
         postDelayed(repeat, 80);
     }
@@ -862,8 +864,9 @@ class KeyboardView extends View {
     }
 
     private void tap(Key k) {
-        boolean afterApostrophe = apostrophe;
-        apostrophe = page == SYMBOLS && k.id.equals("char") && k.label.equals("'");
+        boolean returnOnSpace = awaitingSpace;
+        awaitingSpace = page == SYMBOLS && k.id.equals("char")
+                && (k.label.equals("?") || k.label.equals("&"));
         switch (k.id) {
             case "panel": open(page == PANEL || page == LANG ? LETTERS : PANEL); break;
             case "symbols2": open(SYMBOLS2); break;
@@ -889,14 +892,15 @@ class KeyboardView extends View {
             case "up": service.arrow(KeyEvent.KEYCODE_DPAD_UP); break;
             case "down": service.arrow(KeyEvent.KEYCODE_DPAD_DOWN); break;
             case "delete":
+                boolean erases = service.canDelete();
                 service.delete();
-                feedback();
+                if (erases) feedback(); // pas de vibration quand il n'y a plus rien
                 break;
             case "enter": service.enter(); break;
             case "space":
                 service.space();
-                // Après une apostrophe, on revient aux lettres.
-                if (afterApostrophe && page == SYMBOLS) {
+                // Après « ? » ou « & » puis espace, on revient aux lettres.
+                if (returnOnSpace && page == SYMBOLS) {
                     open(LETTERS);
                     service.updateShift();
                 }
@@ -930,6 +934,11 @@ class KeyboardView extends View {
                 boolean upper = page == LETTERS && shift;
                 if (upper && !capsLock) shift = false;
                 service.type(upper ? k.label.toUpperCase() : k.label);
+                // L'apostrophe ramène tout de suite aux lettres.
+                if (page == SYMBOLS && k.label.equals("'")) {
+                    open(LETTERS);
+                    service.updateShift();
+                }
         }
         invalidate();
     }

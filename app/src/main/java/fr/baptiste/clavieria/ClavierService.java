@@ -84,6 +84,16 @@ public class ClavierService extends InputMethodService {
         }
     }
 
+    /** Faux seulement si l'application indique qu'il n'y a rien à effacer. */
+    boolean canDelete() {
+        InputConnection ic = getCurrentInputConnection();
+        EditorInfo info = getCurrentInputEditorInfo();
+        if (ic == null || info == null || info.inputType == InputType.TYPE_NULL) return true;
+        CharSequence before = ic.getTextBeforeCursor(1, 0);
+        return before == null || before.length() > 0
+                || !android.text.TextUtils.isEmpty(ic.getSelectedText(0));
+    }
+
     void delete() {
         // Un évènement touche gère la sélection et les emojis correctement.
         sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
