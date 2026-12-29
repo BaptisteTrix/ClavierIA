@@ -15,6 +15,7 @@ Bouton **Mettre à jour** dans l'application. Chaque fusion dans `main` publie u
 ## Permissions
 
 Internet et installation de paquets, utilisées uniquement par le bouton de mise à jour.
+Vibreur, pour la vibration des touches.
 Le clavier n'envoie ni n'enregistre ce qui est tapé.
 
 ## Utiliser
