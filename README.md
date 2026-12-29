@@ -19,8 +19,8 @@ Le clavier n'envoie ni n'enregistre ce qui est tapé.
 
 ## Utiliser
 
-- ⊞ : paramètres (thème, police, langue, rangée de chiffres, son, vibration, une main, tailles).
-- Langues : English (QWERTY), Français (AZERTY), Русский.
-- Appui long sur une lettre : chiffre, symbole ou accent.
+- Bouton grille : paramètres (thème, police, édition, langue, chiffres, son, vibration, une main, tailles).
+- Glisser sur la barre d'espace : changer de langue (EN·FR en QWERTY, FR en AZERTY, RU).
+- Appui long : espace = choisir un autre clavier, virgule = saisie vocale, lettre = caractère en coin.
 - Deux appuis sur ⇧ : verrouillage des majuscules. Deux espaces : point.
-- ⌶ : édition de texte. 🎤 : saisie vocale du téléphone. 🌐 : changer de clavier.
+- Loupe : recherche web du texte sélectionné.
