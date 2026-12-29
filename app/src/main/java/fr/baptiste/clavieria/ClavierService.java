@@ -29,7 +29,11 @@ public class ClavierService extends InputMethodService {
         boolean numeric = type == InputType.TYPE_CLASS_NUMBER
                 || type == InputType.TYPE_CLASS_PHONE
                 || type == InputType.TYPE_CLASS_DATETIME;
-        keyboard.reset(numeric);
+        int wanted = info.imeOptions & EditorInfo.IME_MASK_ACTION;
+        boolean validate = (info.imeOptions & EditorInfo.IME_FLAG_NO_ENTER_ACTION) == 0
+                && wanted != EditorInfo.IME_ACTION_NONE
+                && wanted != EditorInfo.IME_ACTION_UNSPECIFIED;
+        keyboard.reset(numeric, validate);
         updateShift();
         colorNavigationBar();
     }

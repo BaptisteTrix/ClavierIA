@@ -25,7 +25,8 @@ import java.util.List;
  * Les dimensions sont exprimées pour un écran de 1190 unités de large.
  */
 class KeyboardView extends View {
-    private static final int LETTERS = 0, SYMBOLS = 1, EMOJIS = 2, PANEL = 3, EDIT = 4;
+    private static final int LETTERS = 0, SYMBOLS = 1, EMOJIS = 2, PANEL = 3, EDIT = 4,
+            SYMBOLS2 = 5, NUMPAD = 6, LANG = 7;
     private static final float WIDTH = 1190, TOOLBAR = 141, PADDING = 8, ROW = 177;
 
     private static final String[] LANGUAGES = {"EN·FR", "FR", "RU"};
@@ -38,6 +39,42 @@ class KeyboardView extends View {
             {"1 2 3 4 5 6 7 8 9 0", "@ # € _ & - + ( )", "* \" ' : ; ! ?"},
             {"à 2 é 4 5 6 ù î ô 0", "@ # $ _ & - + ( ) %", "* \" ç : ; ! è"},
             {"1 2 3 4 ё 6 7 8 9 0 -", "@ # $ _ & - + ( ) / \"", "* ' : ; ! ? ъ , ."}};
+
+    /** Menus d'appui long : lettre, rangée du haut, rangée du bas. */
+    private static final String[][] POPUPS_EN = {
+            {"a", "æ ã å ā", "@ à á â ä"},
+            {"e", "ē ė ę", "3 è é ê ë"},
+            {"u", "ū", "ù ú û ü 7"},
+            {"i", "ī į", "ì í î ï 8"},
+            {"o", "õ ō ø œ", "ò ö ô ó 9"},
+            {"y", "", "6 ÿ"},
+            {"s", "", "# ß"},
+            {"c", "", "' ç"},
+            {"n", "", "! ñ"}};
+    private static final String[][] POPUPS_FR = {
+            {"a", "", "à â ä æ"},
+            {"e", "", "é è ê ë"},
+            {"u", "", "ù û ü"},
+            {"i", "", "î ï"},
+            {"o", "", "ô ö œ"},
+            {"c", "", "ç"}};
+    private static final String[] PERIOD = {"& % + \" - : ' @", "; / ( ) # ! , ?"};
+
+    /** Menu d'appui long ouvert : une ou deux rangées de cases. */
+    private static final class Popup {
+        String[][] rows;
+        int row, column, startRow, startColumn;
+        float left, top, cellWidth, cellHeight;
+
+        float rowLeft(int r) { // la rangée courte s'aligne du côté de la case par défaut
+            float missing = (rows[rows.length - 1].length - rows[r].length) * cellWidth;
+            return left + (startColumn >= rows[rows.length - 1].length / 2 ? missing : 0);
+        }
+    }
+
+    private Popup popup;
+    private float downY;
+    private boolean action;
 
     private static final String[] THEMES = {"Auto", "Clair", "Sombre"};
     private static final String[] FONTS = {"Normale", "Serif", "Mono"};
@@ -132,8 +169,10 @@ class KeyboardView extends View {
         return (numberRow() ? 5 : 4) * rowHeight();
     }
 
-    void reset(boolean numeric) {
+    /** validate : le champ attend une action (OK, rechercher…) plutôt qu'un retour à la ligne. */
+    void reset(boolean numeric, boolean validate) {
         release();
+        action = validate;
         page = numeric ? SYMBOLS : LETTERS;
         shift = false;
         capsLock = false;
@@ -188,9 +227,36 @@ class KeyboardView extends View {
             chars(0, 10, "1 2 3 4 5 6 7 8 9 0", null);
             chars(1, 10, "@ # € _ & - + ( ) /", null);
             chars(2, 10, "* \" ' : ; ! ?", null);
-            add("char", "=", null, 15, 179, 2);
+            add("symbols2", "=\\<", null, 15, 179, 2);
             add("delete", "", null, 1011, 1175, 2);
-            bottom(3, "ABC");
+            symbolsBottom(",", ".");
+        } else if (page == SYMBOLS2) {
+            chars(0, 10, "~ ` | • √ π ÷ × ¶ Δ", null);
+            chars(1, 10, "£ € $ ¢ ^ ° = { } \\", null);
+            chars(2, 10, "% © ® ™ ℅ [ ]", null);
+            add("symbols", "?123", null, 15, 179, 2);
+            add("delete", "", null, 1011, 1175, 2);
+            symbolsBottom("<", ">");
+        } else if (page == NUMPAD) {
+            String[][] pad = {{"1", "2", "3", "-", "+"}, {"4", "5", "6", "/", "*"},
+                    {"7", "8", "9", "", ""}, {"", ",", "0", ".", ""}};
+            for (int row = 0; row < 4; row++) {
+                for (int i = 0; i < 5; i++) {
+                    if (!pad[row][i].isEmpty()) {
+                        add("char", pad[row][i], null, 15 + i * 232, 247 + i * 232, row);
+                    }
+                }
+            }
+            add("delete", "", null, 711, 943, 2);
+            add("abc", "ABC", null, 15, 247, 3);
+            add("space", "␣", null, 943, 1175, 2);
+            add("enter", "", null, 943, 1175, 3);
+        } else if (page == LANG) {
+            String[] names = {"English · QWERTY", "Français · AZERTY", "Русский · ЙЦУКЕН"};
+            for (int i = 0; i < names.length; i++) {
+                add("lang" + i, names[i], null, 60, 1130, i);
+            }
+            add("switch", "Changer de clavier", null, 60, 1130, 3);
         } else if (page == EMOJIS) {
             chars(0, 8, "😀 😂 🤣 😊 😍 😘 😎 🤔", null);
             chars(1, 8, "😅 😉 😢 😭 😡 😱 😴 🙄", null);
@@ -226,6 +292,15 @@ class KeyboardView extends View {
         place();
         requestLayout();
         invalidate();
+    }
+
+    private void symbolsBottom(String before, String after) {
+        add("abc", "ABC", null, 15, 190, 3);
+        add("numpad", "123", null, 190, 306, 3);
+        add("char", before, null, 306, 423, 3);
+        add("space", LANGUAGES[pref("lang", 0)], null, 423, 885, 3);
+        add("char", after, null, 885, 1001, 3);
+        add("enter", "", null, 1001, 1176, 3);
     }
 
     private void bottom(int row, String mode) {
@@ -309,7 +384,8 @@ class KeyboardView extends View {
                     fill(dark ? 0xFF595959 : 0xFFFFFFFF);
                     canvas.drawCircle(x, y, 53 * u, paint);
                 }
-                String name = k.id.equals("panel") ? (page == PANEL ? "back" : "grid") : k.id;
+                String name = !k.id.equals("panel") ? k.id
+                        : page == PANEL || page == LANG ? "back" : "grid";
                 icon(canvas, name, x, y, u, text);
                 continue;
             }
@@ -320,6 +396,27 @@ class KeyboardView extends View {
                         k.box.right - 16 * u, bottom, 32 * u, 32 * u, paint);
                 draw(canvas, k.alt, cx, (k.box.top + 14 * u + bottom) / 2, 48 * u, text);
                 draw(canvas, k.label, cx, k.box.bottom - 30 * u, 38 * u, text);
+                continue;
+            }
+
+            if (page == LANG) {
+                fill(k == pressed ? press : k.id.equals("switch") ? 0xFFAFC6F7 : plain);
+                canvas.drawRoundRect(k.box.left, k.box.top + 12 * u, k.box.right,
+                        k.box.bottom - 12 * u, 60 * u, 60 * u, paint);
+                if (k.id.equals("switch")) {
+                    draw(canvas, k.label, cx, cy, 52 * u, 0xFF10203F);
+                    continue;
+                }
+                float x = k.box.left + 80 * u;
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(7 * u);
+                paint.setColor(0xFF4A86F0);
+                canvas.drawCircle(x, cy, 30 * u, paint);
+                if (k.id.equals("lang" + pref("lang", 0))) {
+                    fill(0xFF4A86F0);
+                    canvas.drawCircle(x, cy, 16 * u, paint);
+                }
+                draw(canvas, k.label, cx, cy, 52 * u, text);
                 continue;
             }
 
@@ -341,9 +438,14 @@ class KeyboardView extends View {
                 case "delete": icon(canvas, "delete", cx, cy, u, text); break;
                 case "emoji": icon(canvas, "smile", cx, cy, u, text); break;
                 case "enter":
-                    icon(canvas, "enter", cx, cy, u, dark ? 0xFF9DB7E8 : 0xFF3F86F0);
+                    icon(canvas, action ? "check" : "enter", cx, cy, u,
+                            dark ? 0xFF9DB7E8 : 0xFF3F86F0);
                     break;
                 case "space":
+                    if (page == NUMPAD) {
+                        draw(canvas, k.label, cx, cy, 54 * u, text);
+                        break;
+                    }
                     draw(canvas, "◂  " + k.label + "  ▸", cx, cy, 48 * u, text);
                     icon(canvas, "globe", r - 30 * u, t + 27 * u, u, hint);
                     break;
@@ -366,10 +468,11 @@ class KeyboardView extends View {
             }
         }
 
-        // Aperçu agrandi au-dessus de la touche enfoncée.
-        if (pressed != null && pressed.row >= 0 && pressed.id.equals("char") && page != PANEL) {
-            String label = longPressed && pressed.alt != null ? pressed.alt
-                    : shift && page == LETTERS ? pressed.label.toUpperCase() : pressed.label;
+        if (popup != null) {
+            drawPopup(canvas, dark, text);
+        } else if (pressed != null && pressed.row >= 0 && pressed.id.equals("char")) {
+            // Aperçu agrandi au-dessus de la touche enfoncée.
+            String label = shift && page == LETTERS ? pressed.label.toUpperCase() : pressed.label;
             float x = pressed.box.centerX(), y = pressed.box.top - 45 * u;
             fill(plain);
             paint.setShadowLayer(14 * u, 0, 3 * u, 0x66000000);
@@ -382,6 +485,89 @@ class KeyboardView extends View {
         if (page != PANEL && pref("hand", 0) != 0) {
             float x = getWidth() * (pref("hand", 0) == 1 ? .91f : .09f);
             draw(canvas, "⤢", x, toolbar + keysHeight() / 2, 80 * u, text);
+        }
+    }
+
+    private String cased(String value) {
+        return shift && page == LETTERS && value.length() == 1 && !value.equals("ß")
+                ? value.toUpperCase() : value;
+    }
+
+    private void openPopup(Key k) {
+        String top = "", bottom = k.alt;
+        String start = k.alt;
+        if (k.id.equals("period")) {
+            top = PERIOD[0];
+            bottom = PERIOD[1];
+            start = ",";
+        } else {
+            int lang = pref("lang", 0);
+            String[][] table = lang == 0 ? POPUPS_EN : lang == 1 ? POPUPS_FR : new String[0][];
+            for (String[] entry : table) {
+                if (entry[0].equals(k.label)) {
+                    top = entry[1];
+                    bottom = entry[2];
+                }
+            }
+        }
+        float u = unit();
+        // Sur la première rangée il n'y a la place que pour une ligne.
+        if (k.row == 0 && !top.isEmpty()) {
+            bottom = bottom + " " + top;
+            top = "";
+        }
+        Popup p = new Popup();
+        p.rows = top.isEmpty() ? new String[][] {bottom.split(" ")}
+                : new String[][] {top.split(" "), bottom.split(" ")};
+        String[] last = p.rows[p.rows.length - 1];
+        for (int i = 0; i < last.length; i++) {
+            if (last[i].equals(start)) p.startColumn = i;
+        }
+        p.row = p.startRow = p.rows.length - 1;
+        p.column = p.startColumn;
+        int columns = last.length;
+        p.cellWidth = Math.min(113 * u, 1150 * u / columns);
+        p.cellHeight = 145 * u;
+        float width = columns * p.cellWidth;
+        p.left = k.box.centerX() - (p.startColumn + .5f) * p.cellWidth;
+        p.left = Math.max(20 * u, Math.min(p.left, getWidth() - 20 * u - width));
+        p.top = Math.max(4 * u, k.box.top - p.rows.length * p.cellHeight);
+        popup = p;
+    }
+
+    /** La case choisie suit le déplacement du doigt. */
+    private void movePopup(float x, float y) {
+        Popup p = popup;
+        int row = p.startRow;
+        if (p.rows.length == 2 && y - downY < -p.cellHeight / 2) row = 0;
+        float wanted = p.left + (p.startColumn + .5f) * p.cellWidth + (x - downX);
+        int column = (int) Math.floor((wanted - p.rowLeft(row)) / p.cellWidth);
+        p.row = row;
+        p.column = Math.max(0, Math.min(column, p.rows[row].length - 1));
+        invalidate();
+    }
+
+    private void drawPopup(Canvas canvas, boolean dark, int text) {
+        Popup p = popup;
+        float u = unit();
+        float width = p.rows[p.rows.length - 1].length * p.cellWidth;
+        fill(dark ? 0xFF1E1E1E : 0xFFFFFFFF);
+        paint.setShadowLayer(16 * u, 0, 4 * u, 0x88000000);
+        canvas.drawRoundRect(p.left - 14 * u, p.top, p.left + width + 14 * u,
+                p.top + p.rows.length * p.cellHeight, 36 * u, 36 * u, paint);
+        paint.clearShadowLayer();
+        for (int r = 0; r < p.rows.length; r++) {
+            for (int c = 0; c < p.rows[r].length; c++) {
+                float x = p.rowLeft(r) + c * p.cellWidth, y = p.top + r * p.cellHeight;
+                boolean chosen = r == p.row && c == p.column;
+                if (chosen) {
+                    fill(0xFFAFC6F7);
+                    canvas.drawRoundRect(x + 6 * u, y + 10 * u, x + p.cellWidth - 6 * u,
+                            y + p.cellHeight - 10 * u, 18 * u, 18 * u, paint);
+                }
+                draw(canvas, cased(p.rows[r][c]), x + p.cellWidth / 2, y + p.cellHeight / 2,
+                        72 * u, chosen ? 0xFF10203F : text);
+            }
         }
     }
 
@@ -473,6 +659,10 @@ class KeyboardView extends View {
                 line(canvas, -28, 6, -12, -10);
                 line(canvas, -28, 6, -12, 22);
                 break;
+            case "check":
+                line(canvas, -28, 0, -8, 20);
+                line(canvas, -8, 20, 30, -20);
+                break;
             case "smile":
                 canvas.drawCircle(0, 0, 30, paint);
                 canvas.drawArc(-17, -15, 17, 17, 30, 120, false, paint);
@@ -522,6 +712,7 @@ class KeyboardView extends View {
                 finish();
                 pointer = e.getPointerId(i);
                 downX = e.getX(i);
+                downY = e.getY(i);
                 pressed = find(e.getX(i), e.getY(i));
                 if (pressed != null) {
                     // Effacer vibre au moment de la suppression (voir tap).
@@ -532,6 +723,10 @@ class KeyboardView extends View {
                     build();
                 }
                 invalidate();
+                break;
+            case MotionEvent.ACTION_MOVE:
+                int index = e.findPointerIndex(pointer);
+                if (popup != null && index >= 0) movePopup(e.getX(index), e.getY(index));
                 break;
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_POINTER_UP:
@@ -584,13 +779,16 @@ class KeyboardView extends View {
             onRepeat();
         } else if (pressed.id.equals("space")) {
             release();
-            service.switchKeyboard();
+            feedback();
+            open(LANG);
         } else if (pressed.id.equals("comma")) {
             release();
             service.voice();
-        } else if (pressed.alt != null && page != PANEL) {
+        } else if (pressed.id.equals("period")
+                || pressed.id.equals("char") && pressed.alt != null) {
             longPressed = true;
             feedback();
+            openPopup(pressed);
             invalidate();
         }
     }
@@ -605,12 +803,15 @@ class KeyboardView extends View {
     private void finish() {
         Key k = pressed;
         boolean held = longPressed;
+        String chosen = popup == null ? null : cased(popup.rows[popup.row][popup.column]);
         release();
         if (k == null) return;
-        if (!held) {
+        if (chosen != null) {
+            if (shift && !capsLock) shift = false;
+            service.type(chosen);
+            invalidate();
+        } else if (!held) {
             tap(k);
-        } else if (k.alt != null && page != PANEL) {
-            service.type(k.alt);
         }
     }
 
@@ -618,6 +819,7 @@ class KeyboardView extends View {
         removeCallbacks(longPress);
         removeCallbacks(repeat);
         pressed = null;
+        popup = null;
         pointer = -1;
         longPressed = false;
         invalidate();
@@ -630,9 +832,18 @@ class KeyboardView extends View {
 
     private void tap(Key k) {
         switch (k.id) {
-            case "panel": open(page == PANEL ? LETTERS : PANEL); break;
+            case "panel": open(page == PANEL || page == LANG ? LETTERS : PANEL); break;
+            case "symbols2": open(SYMBOLS2); break;
+            case "numpad": open(NUMPAD); break;
+            case "lang0":
+            case "lang1":
+            case "lang2":
+                prefs.edit().putInt("lang", k.id.charAt(4) - '0').apply();
+                open(LETTERS);
+                break;
             case "voice": service.voice(); break;
             case "search": service.search(); break;
+            case "switch": service.switchKeyboard(); break;
             case "comma": service.type(","); break;
             case "period": service.type("."); break;
             case "edit": open(page == EDIT ? LETTERS : EDIT); break;
