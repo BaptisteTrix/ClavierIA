@@ -74,6 +74,8 @@ class KeyboardView extends View {
         }
     }
 
+    private static final float POPUP_PADDING = 25;
+
     private Popup popup;
     private PopupWindow popupWindow;
     private float downY;
@@ -522,13 +524,13 @@ class KeyboardView extends View {
         p.row = p.startRow = p.rows.length - 1;
         p.column = p.startColumn;
         int columns = last.length;
-        p.cellWidth = Math.min(113 * u, 1150 * u / columns);
+        p.cellWidth = Math.min(112 * u, 1090 * u / columns);
         p.cellHeight = 175 * u;
         float width = columns * p.cellWidth;
         p.left = k.box.centerX() - (p.startColumn + .5f) * p.cellWidth;
-        p.left = Math.max(20 * u, Math.min(p.left, getWidth() - 20 * u - width));
+        p.left = Math.max(49 * u, Math.min(p.left, getWidth() - 49 * u - width));
         // Posée juste au-dessus de la touche ; peut dépasser en haut du clavier.
-        p.top = k.box.top + 17 * u - p.rows.length * p.cellHeight;
+        p.top = k.box.top + 13 * u - p.rows.length * p.cellHeight - 2 * POPUP_PADDING * u;
         popup = p;
         showPopup();
     }
@@ -538,7 +540,8 @@ class KeyboardView extends View {
         final Popup p = popup;
         final int margin = Math.round(40 * unit()); // place pour l'ombre
         int width = Math.round(p.rows[p.rows.length - 1].length * p.cellWidth) + 2 * margin;
-        int height = Math.round(p.rows.length * p.cellHeight) + 2 * margin;
+        int height = Math.round(p.rows.length * p.cellHeight + 2 * POPUP_PADDING * unit())
+                + 2 * margin;
         View content = new View(getContext()) {
             @Override
             protected void onDraw(Canvas canvas) {
@@ -574,17 +577,18 @@ class KeyboardView extends View {
         float width = p.rows[p.rows.length - 1].length * p.cellWidth;
         fill(dark ? 0xFF1E1E1E : 0xFFFFFFFF);
         paint.setShadowLayer(16 * u, 0, 4 * u, 0x88000000);
-        canvas.drawRoundRect(p.left - 14 * u, p.top, p.left + width + 14 * u,
-                p.top + p.rows.length * p.cellHeight, 36 * u, 36 * u, paint);
+        canvas.drawRoundRect(p.left - 25 * u, p.top, p.left + width + 25 * u,
+                p.top + p.rows.length * p.cellHeight + 2 * POPUP_PADDING * u,
+                36 * u, 36 * u, paint);
         paint.clearShadowLayer();
         for (int r = 0; r < p.rows.length; r++) {
             for (int c = 0; c < p.rows[r].length; c++) {
-                float x = p.rowLeft(r) + c * p.cellWidth, y = p.top + r * p.cellHeight;
+                float x = p.rowLeft(r) + c * p.cellWidth, y = p.top + POPUP_PADDING * u + r * p.cellHeight;
                 boolean chosen = r == p.row && c == p.column;
                 if (chosen) {
                     fill(0xFFAFC6F7);
-                    canvas.drawRoundRect(x + 6 * u, y + 10 * u, x + p.cellWidth - 6 * u,
-                            y + p.cellHeight - 10 * u, 18 * u, 18 * u, paint);
+                    canvas.drawRoundRect(x + u, y, x + p.cellWidth - u,
+                            y + p.cellHeight, 18 * u, 18 * u, paint);
                 }
                 draw(canvas, cased(p.rows[r][c]), x + p.cellWidth / 2, y + p.cellHeight / 2,
                         72 * u, chosen ? 0xFF10203F : text);
