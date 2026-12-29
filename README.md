@@ -21,6 +21,8 @@ Le clavier n'envoie ni n'enregistre ce qui est tapé.
 ## Utiliser
 
 - Bouton grille : paramètres (thème, police, édition, langue, chiffres, son, vibration, une main, tailles).
+- Panneau de réglages : quatre affichages au choix en bas (Pastilles, Tuiles, Couleurs, Liste).
+- Appui long sur Vibration : intensité sur cinq niveaux.
 - Glisser sur la barre d'espace : changer de langue (EN·FR en QWERTY, FR en AZERTY, RU).
 - Appui long : espace = langue ou autre clavier, virgule = saisie vocale, lettre ou point = menu (glisser pour choisir).
 - Page des symboles : l'apostrophe ramène aux lettres ; « ? » ou « & » puis espace aussi.
