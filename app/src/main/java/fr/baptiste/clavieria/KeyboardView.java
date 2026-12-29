@@ -77,6 +77,7 @@ class KeyboardView extends View {
     private static final float POPUP_PADDING = 25;
 
     private Popup popup;
+    private boolean apostrophe;
     private PopupWindow popupWindow;
     private float downY;
     private boolean action;
@@ -178,6 +179,7 @@ class KeyboardView extends View {
     void reset(boolean numeric, boolean validate) {
         release();
         action = validate;
+        apostrophe = false;
         page = numeric ? SYMBOLS : LETTERS;
         shift = false;
         capsLock = false;
@@ -860,6 +862,8 @@ class KeyboardView extends View {
     }
 
     private void tap(Key k) {
+        boolean afterApostrophe = apostrophe;
+        apostrophe = page == SYMBOLS && k.id.equals("char") && k.label.equals("'");
         switch (k.id) {
             case "panel": open(page == PANEL || page == LANG ? LETTERS : PANEL); break;
             case "symbols2": open(SYMBOLS2); break;
@@ -889,7 +893,14 @@ class KeyboardView extends View {
                 feedback();
                 break;
             case "enter": service.enter(); break;
-            case "space": service.space(); break;
+            case "space":
+                service.space();
+                // Après une apostrophe, on revient aux lettres.
+                if (afterApostrophe && page == SYMBOLS) {
+                    open(LETTERS);
+                    service.updateShift();
+                }
+                break;
             case "symbols": open(SYMBOLS); break;
             case "abc": open(LETTERS); service.updateShift(); break;
             case "emoji": open(EMOJIS); break;
