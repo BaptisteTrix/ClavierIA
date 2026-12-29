@@ -1,0 +1,31 @@
+plugins {
+    id "com.android.application"
+}
+
+android {
+    namespace "fr.baptiste.clavieria"
+    compileSdk 35
+    defaultConfig {
+        applicationId "fr.baptiste.clavieria"
+        minSdk 26
+        targetSdk 35
+        versionCode((System.getenv("VERSION_CODE") ?: "1") as int)
+        versionName "0.${System.getenv("VERSION_CODE") ?: "1"}"
+    }
+    // Clé stable fournie par GitHub Actions : sans elle Android refuse les mises à jour.
+    def keystore = System.getenv("KEYSTORE_FILE")
+    if (keystore) {
+        signingConfigs {
+            debug {
+                storeFile file(keystore)
+                storePassword "clavieria"
+                keyAlias "clavieria"
+                keyPassword "clavieria"
+            }
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
