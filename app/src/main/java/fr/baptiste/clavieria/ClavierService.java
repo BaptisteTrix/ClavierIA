@@ -17,6 +17,8 @@ public class ClavierService extends InputMethodService {
     private KeyboardView keyboard;
     /** Vrai juste après l'espace ajouté automatiquement derrière un point. */
     private boolean autoSpaced;
+    /** Dernier mot écrit en glissant, avec l'espace ajouté devant ; null sinon. */
+    private String glided;
 
     @Override
     public View onCreateInputView() {
@@ -28,6 +30,7 @@ public class ClavierService extends InputMethodService {
     public void onStartInputView(EditorInfo info, boolean restarting) {
         super.onStartInputView(info, restarting);
         autoSpaced = false;
+        glided = null;
         int type = info.inputType & InputType.TYPE_MASK_CLASS;
         boolean numeric = type == InputType.TYPE_CLASS_NUMBER
                 || type == InputType.TYPE_CLASS_PHONE
@@ -67,6 +70,11 @@ public class ClavierService extends InputMethodService {
         autoSpaced = false;
         InputConnection ic = getCurrentInputConnection();
         if (ic == null) return false;
+        // Une lettre tapée après un mot glissé commence un nouveau mot.
+        if (text.length() == 1 && Character.isLetter(text.charAt(0)) && endsWithGlided(ic)) {
+            text = " " + text;
+        }
+        glided = null;
         if (text.equals(".") && isProse()) {
             // Points de suspension : le nouveau point se colle au précédent.
             if (afterPeriod(ic)) ic.deleteSurroundingText(1, 0);
@@ -85,6 +93,52 @@ public class ClavierService extends InputMethodService {
         }
         ic.commitText(text, 1);
         return false;
+    }
+
+    /** La saisie glissée est réservée au texte : ni adresses ni mots de passe. */
+    boolean canGlide() {
+        return isProse();
+    }
+
+    /** Écrit un mot tracé au doigt, précédé d'un espace s'il le faut. */
+    void glide(String word) {
+        InputConnection ic = getCurrentInputConnection();
+        if (ic == null) return;
+        autoSpaced = false;
+        CharSequence before = ic.getTextBeforeCursor(1, 0);
+        boolean space = before != null && before.length() == 1
+                && !Character.isWhitespace(before.charAt(0))
+                && "('’-@\"".indexOf(before.charAt(0)) < 0;
+        glided = (space ? " " : "") + word;
+        ic.commitText(glided, 1);
+    }
+
+    /** Remplace le dernier mot glissé par une autre proposition. */
+    void replaceGlided(String word) {
+        InputConnection ic = getCurrentInputConnection();
+        if (ic == null || !endsWithGlided(ic)) return;
+        String prefix = glided.startsWith(" ") ? " " : "";
+        ic.beginBatchEdit();
+        ic.deleteSurroundingText(glided.length(), 0);
+        glided = prefix + word;
+        ic.commitText(glided, 1);
+        ic.endBatchEdit();
+    }
+
+    private boolean endsWithGlided(InputConnection ic) {
+        if (glided == null || !android.text.TextUtils.isEmpty(ic.getSelectedText(0))) return false;
+        CharSequence before = ic.getTextBeforeCursor(glided.length(), 0);
+        return before != null && before.toString().equals(glided);
+    }
+
+    /** Déplace le curseur d'un caractère, sans sortir du texte. */
+    void moveCursor(boolean right) {
+        InputConnection ic = getCurrentInputConnection();
+        if (ic == null) return;
+        CharSequence next = right ? ic.getTextAfterCursor(1, 0) : ic.getTextBeforeCursor(1, 0);
+        if (next != null && next.length() == 0) return;
+        glided = null;
+        sendDownUpKeyEvents(right ? KeyEvent.KEYCODE_DPAD_RIGHT : KeyEvent.KEYCODE_DPAD_LEFT);
     }
 
     /** Faux pour les adresses et les mots de passe, où il ne faut rien ajouter. */
@@ -118,6 +172,14 @@ public class ClavierService extends InputMethodService {
 
     void delete() {
         autoSpaced = false;
+        InputConnection ic = getCurrentInputConnection();
+        // Juste après un mot glissé, effacer retire le mot entier.
+        if (ic != null && endsWithGlided(ic)) {
+            ic.deleteSurroundingText(glided.length(), 0);
+            glided = null;
+            return;
+        }
+        glided = null;
         // Un évènement touche gère la sélection et les emojis correctement.
         sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
     }

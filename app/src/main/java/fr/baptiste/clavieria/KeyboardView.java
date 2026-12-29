@@ -20,8 +20,14 @@ import android.view.View;
 import android.view.WindowInsets;
 import android.widget.PopupWindow;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Clavier dessiné d'un seul bloc : barre d'outils collée aux touches.
@@ -132,6 +138,13 @@ class KeyboardView extends View {
     private boolean longPressed;
     private float downX;
 
+    private final Map<String, Glide> dictionaries = new HashMap<>();
+    private final List<Float> trail = new ArrayList<>();
+    private final List<String> suggestions = new ArrayList<>();
+    private int chosenSuggestion;
+    private boolean gliding, movingCursor;
+    private float cursorX;
+
     private final Runnable longPress = this::onLongPress;
     private final Runnable repeat = this::onRepeat;
 
@@ -140,6 +153,35 @@ class KeyboardView extends View {
         this.service = service;
         prefs = service.getSharedPreferences("clavier", Context.MODE_PRIVATE);
         build();
+    }
+
+    /** Charge en arrière-plan les dictionnaires de la langue choisie. */
+    private void loadDictionaries() {
+        for (String name : dictionaryNames()) {
+            synchronized (dictionaries) {
+                if (dictionaries.containsKey(name)) continue;
+                dictionaries.put(name, null);
+            }
+            new Thread(() -> {
+                Glide glide = new Glide();
+                try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+                        getContext().getAssets().open("dict_" + name + ".txt"),
+                        StandardCharsets.UTF_8))) {
+                    glide.load(reader);
+                } catch (IOException e) {
+                    return;
+                }
+                synchronized (dictionaries) {
+                    dictionaries.put(name, glide);
+                }
+            }).start();
+        }
+    }
+
+    private String[] dictionaryNames() {
+        int lang = pref("lang", 0);
+        return lang == 0 ? new String[] {"en", "fr"}
+                : new String[] {lang == 1 ? "fr" : "ru"};
     }
 
     private int pref(String name, int fallback) {
@@ -191,6 +233,7 @@ class KeyboardView extends View {
     /** validate : le champ attend une action (OK, rechercher…) plutôt qu'un retour à la ligne. */
     void reset(boolean numeric, boolean validate) {
         release();
+        suggestions.clear();
         action = validate;
         awaitingSpace = false;
         page = numeric ? SYMBOLS : LETTERS;
@@ -222,10 +265,19 @@ class KeyboardView extends View {
     }
 
     private void build() {
+        if (dictionaries != null) loadDictionaries();
         keys.clear();
         add("panel", "", null, 0, 165, -1);
-        add("paste", "", null, 170, 340, -1);
-        add("voice", "", null, 340, 510, -1);
+        if (suggestions.isEmpty() || page != LETTERS) {
+            add("paste", "", null, 170, 340, -1);
+            add("voice", "", null, 340, 510, -1);
+        } else {
+            float width = 840f / suggestions.size();
+            for (int i = 0; i < suggestions.size(); i++) {
+                add("sugg" + i, suggestions.get(i), null,
+                        170 + i * width, 170 + (i + 1) * width, -1);
+            }
+        }
         add("search", "", null, 1014, 1190, -1);
 
         if (page == LETTERS) {
@@ -451,6 +503,18 @@ class KeyboardView extends View {
         if (page == VIBRATION) drawIntensity(canvas, dark, text);
         for (Key k : keys) {
             float cx = k.box.centerX(), cy = k.box.centerY();
+            if (k.row < 0 && k.id.startsWith("sugg")) {
+                if (k == pressed || k.id.equals("sugg" + chosenSuggestion)) {
+                    fill(k == pressed ? press : plain);
+                    canvas.drawRoundRect(k.box.left + 6 * u, 28 * u, k.box.right - 6 * u,
+                            112 * u, 42 * u, 42 * u, paint);
+                }
+                paint.setTextSize(44 * u);
+                float wide = paint.measureText(k.label);
+                float size = 44 * u * Math.min(1, (k.box.width() - 30 * u) / wide);
+                draw(canvas, k.label, cx, 70 * u, size, text);
+                continue;
+            }
             if (k.row < 0) {
                 float x = k.id.equals("panel") ? 79 * u : k.id.equals("paste") ? 255 * u
                         : k.id.equals("voice") ? 424 * u : 1099 * u;
@@ -550,7 +614,10 @@ class KeyboardView extends View {
             }
         }
 
-        if (popup == null && pressed != null && pressed.row >= 0 && pressed.id.equals("char")) {
+        if (gliding) drawTrail(canvas, u);
+
+        if (popup == null && !gliding && pressed != null && pressed.row >= 0
+                && pressed.id.equals("char")) {
             // Aperçu agrandi au-dessus de la touche enfoncée.
             String label = shift && page == LETTERS ? pressed.label.toUpperCase() : pressed.label;
             float x = pressed.box.centerX(), y = pressed.box.top - 45 * u;
@@ -666,6 +733,83 @@ class KeyboardView extends View {
         paint.setTextAlign(Paint.Align.LEFT);
         paint.setTextSize(size);
         canvas.drawText(s, x, y - (paint.ascent() + paint.descent()) / 2, paint);
+    }
+
+    /** Le trait qui suit le doigt, limité à sa partie récente. */
+    private void drawTrail(Canvas canvas, float u) {
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(18 * u);
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setColor(0xB04A86F0);
+        for (int i = Math.max(2, trail.size() - 120); i < trail.size(); i += 2) {
+            canvas.drawLine(trail.get(i - 2), trail.get(i - 1), trail.get(i), trail.get(i + 1),
+                    paint);
+        }
+        paint.setStyle(Paint.Style.FILL);
+    }
+
+    private static boolean isLetter(Key k) {
+        return k.id.equals("char") && Character.isLetter(k.label.charAt(0));
+    }
+
+    private void addPoint(float x, float y) {
+        trail.add(x);
+        trail.add(y);
+    }
+
+    /** Suit le doigt : un grand déplacement depuis une lettre lance la saisie glissée. */
+    private void glideTo(MotionEvent e, int index) {
+        if (page != LETTERS || !isLetter(pressed) || longPressed && !gliding) return;
+        for (int h = 0; h < e.getHistorySize(); h++) {
+            addPoint(e.getHistoricalX(index, h), e.getHistoricalY(index, h));
+        }
+        addPoint(e.getX(index), e.getY(index));
+        if (!gliding && Math.hypot(e.getX(index) - downX, e.getY(index) - downY)
+                > .9f * pressed.box.width() && service.canGlide()) {
+            removeCallbacks(longPress);
+            gliding = true;
+        }
+        if (gliding) invalidate();
+    }
+
+    private void finishGlide() {
+        Map<Character, float[]> centres = new HashMap<>();
+        float width = 0;
+        for (Key k : keys) {
+            if (k.row >= 0 && isLetter(k)) width = k.box.width();
+        }
+        for (Key k : keys) {
+            if (k.row >= 0 && isLetter(k)) {
+                centres.put(k.label.charAt(0),
+                        new float[] {k.box.centerX() / width, k.box.centerY() / width});
+            }
+        }
+        float[] e = centres.get('е');
+        if (e != null) centres.put('ё', e);
+        float[] path = new float[trail.size()];
+        for (int i = 0; i < path.length; i++) path[i] = trail.get(i) / width;
+        List<Glide> loaded = new ArrayList<>();
+        synchronized (dictionaries) {
+            for (String name : dictionaryNames()) {
+                Glide glide = dictionaries.get(name);
+                if (glide != null) loaded.add(glide);
+            }
+        }
+        List<String> found = Glide.match(loaded, centres, path, 3);
+        boolean upper = shift, all = capsLock;
+        release();
+        suggestions.clear();
+        for (String word : found) {
+            if (all) word = word.toUpperCase();
+            else if (upper) word = word.substring(0, 1).toUpperCase() + word.substring(1);
+            suggestions.add(word);
+        }
+        chosenSuggestion = 0;
+        if (!suggestions.isEmpty()) {
+            if (!capsLock) shift = false;
+            service.glide(suggestions.get(0));
+        }
+        build();
     }
 
     private String cased(String value) {
@@ -979,6 +1123,8 @@ class KeyboardView extends View {
                 pointer = e.getPointerId(i);
                 downX = e.getX(i);
                 downY = e.getY(i);
+                trail.clear();
+                addPoint(downX, downY);
                 pressed = find(e.getX(i), e.getY(i));
                 if (pressed != null) {
                     // Effacer vibre au moment de la suppression (voir tap).
@@ -997,26 +1143,46 @@ class KeyboardView extends View {
                 break;
             case MotionEvent.ACTION_MOVE:
                 int index = e.findPointerIndex(pointer);
-                if (popup != null && index >= 0) movePopup(e.getX(index), e.getY(index));
+                if (index < 0 || pressed == null) break;
+                if (popup != null) {
+                    movePopup(e.getX(index), e.getY(index));
+                } else if (pressed.id.equals("space") && page != NUMPAD) {
+                    moveCursor(e.getX(index));
+                } else {
+                    glideTo(e, index);
+                }
                 break;
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_POINTER_UP:
                 if (e.getPointerId(i) != pointer) break;
-                float moved = e.getX(i) - downX;
-                if (pressed != null && pressed.id.equals("space") && !longPressed
-                        && Math.abs(moved) > 130 * unit()) {
-                    release();
-                    prefs.edit().putInt("lang", (pref("lang", 0) + (moved > 0 ? 1 : 2)) % 3).apply();
-                    build();
-                } else {
-                    finish();
-                }
+                finish();
                 break;
             case MotionEvent.ACTION_CANCEL:
                 release();
                 break;
         }
         return true;
+    }
+
+    /** Glisser sur la barre d'espace déplace le curseur. */
+    private void moveCursor(float x) {
+        float u = unit();
+        if (!movingCursor) {
+            if (Math.abs(x - downX) < 45 * u) return;
+            removeCallbacks(longPress);
+            movingCursor = true;
+            cursorX = downX;
+            suggestions.clear();
+            build();
+            // La touche a été reconstruite : on la retrouve sous le point de départ.
+            pressed = find(downX, downY);
+        }
+        float step = 32 * u;
+        while (Math.abs(x - cursorX) >= step) {
+            boolean right = x > cursorX;
+            service.moveCursor(right);
+            cursorX += right ? step : -step;
+        }
     }
 
     private void feedback() {
@@ -1082,6 +1248,14 @@ class KeyboardView extends View {
     }
 
     private void finish() {
+        if (gliding) {
+            finishGlide();
+            return;
+        }
+        if (movingCursor) {
+            release();
+            return;
+        }
         Key k = pressed;
         boolean held = longPressed;
         String chosen = popup == null ? null : cased(popup.rows[popup.row][popup.column]);
@@ -1114,6 +1288,8 @@ class KeyboardView extends View {
         }
         pointer = -1;
         longPressed = false;
+        gliding = false;
+        movingCursor = false;
         invalidate();
     }
 
@@ -1126,6 +1302,17 @@ class KeyboardView extends View {
         boolean returnOnSpace = awaitingSpace;
         awaitingSpace = page == SYMBOLS && k.id.equals("char")
                 && (k.label.equals("?") || k.label.equals("&"));
+        if (k.id.startsWith("sugg")) {
+            chosenSuggestion = k.id.charAt(4) - '0';
+            service.replaceGlided(suggestions.get(chosenSuggestion));
+            invalidate();
+            return;
+        }
+        // Toute autre touche referme les propositions.
+        if (!suggestions.isEmpty() && !k.id.equals("shift")) {
+            suggestions.clear();
+            build();
+        }
         switch (k.id) {
             case "panel":
                 open(page == PANEL || page == LANG ? LETTERS : PANEL);
