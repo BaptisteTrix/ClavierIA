@@ -32,7 +32,7 @@ Le clavier n'envoie ni n'enregistre ce qui est tapé.
 - Deux appuis sur ⇧ : verrouillage des majuscules. Deux espaces : point.
 - Un point ajoute un espace et passe en majuscule (sauf après un chiffre, et dans les adresses et mots de passe).
 - Effacer maintenu accélère en trois paliers.
-- Une lettre tapée après une virgule est précédée d'un espace (sauf adresses et mots de passe).
+- Une virgule ajoute tout de suite un espace (sauf après un chiffre, et dans les adresses et mots de passe).
 - Loupe : recherche web du texte sélectionné.
 
 ## Dictionnaires
