@@ -31,7 +31,7 @@ Le clavier n'envoie ni n'enregistre ce qui est tapé.
 - ?123, =\\< et 123 : symboles et pavé numérique.
 - Deux appuis sur ⇧ : verrouillage des majuscules. Deux espaces : point.
 - Un point ajoute un espace et passe en majuscule (sauf après un chiffre, et dans les adresses et mots de passe).
-- Effacer maintenu accélère en trois paliers.
+- Effacer maintenu accélère en trois paliers ; maintenu puis glissé vers la gauche, il vide tout le champ.
 - Une virgule ajoute tout de suite un espace (sauf après un chiffre, et dans les adresses et mots de passe).
 - Loupe : recherche web du texte sélectionné.
 

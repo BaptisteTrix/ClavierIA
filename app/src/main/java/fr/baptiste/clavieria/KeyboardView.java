@@ -1369,6 +1369,13 @@ class KeyboardView extends View {
                 if (index < 0 || pressed == null) break;
                 if (popup != null) {
                     movePopup(e.getX(index), e.getY(index));
+                } else if (pressed.id.equals("delete") && longPressed
+                        && e.getX(index) - downX < -150 * unit()) {
+                    // Effacer maintenu puis glissé d'un coup à gauche : tout disparaît.
+                    release();
+                    service.deleteAll();
+                    feedback();
+                    post(this::textChanged);
                 } else if (pressed.id.equals("space") && page != NUMPAD) {
                     moveCursor(e.getX(index));
                 } else {

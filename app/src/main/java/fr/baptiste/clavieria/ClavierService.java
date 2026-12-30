@@ -285,6 +285,20 @@ public class ClavierService extends InputMethodService {
         sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
     }
 
+    /** Vide tout le champ de texte. */
+    void deleteAll() {
+        InputConnection ic = getCurrentInputConnection();
+        if (ic == null) return;
+        autoSpaced = false;
+        completed = false;
+        glided = null;
+        correctedWord = null;
+        ic.beginBatchEdit();
+        if (!android.text.TextUtils.isEmpty(ic.getSelectedText(0))) ic.commitText("", 1);
+        ic.deleteSurroundingText(100000, 100000);
+        ic.endBatchEdit();
+    }
+
     void enter() {
         InputConnection ic = getCurrentInputConnection();
         EditorInfo info = getCurrentInputEditorInfo();
