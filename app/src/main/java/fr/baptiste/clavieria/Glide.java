@@ -150,6 +150,7 @@ class Glide {
             }
         }
         if (rest == null || rest.rank > 20000) return null;
+        if (SPOKEN.contains(plain(typed))) return m.group(1) + "'" + rest.text;
         // Un mot courant tel quel (« lune », « donner ») reste entier.
         int known = rank(dictionaries, typed.toLowerCase());
         if (known >= 0 && known < (rest.rank + 1) * 8) return null;
@@ -201,6 +202,7 @@ class Glide {
             return fixed == null ? null : elided.group(1) + fixed;
         }
         int known = rank(dictionaries, t);
+        if (SPOKEN.contains(t) && found.get(0).indexOf('\'') > 0) return found.get(0);
         for (String word : found) {
             if (!plain(word).equals(plain(t))) continue;
             if (word.equals(t)) continue;
