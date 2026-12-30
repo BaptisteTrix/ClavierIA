@@ -343,18 +343,24 @@ class KeyboardView extends View {
     private boolean correctOnSpace() {
         if (page != LETTERS) return false;
         String word = service.currentWord();
-        if (!service.canCorrect(word)) return false;
+        String replacement = pendingCorrection(word);
+        if (replacement == null) return false;
+        service.correct(word, replacement);
+        return true;
+    }
+
+    /** Ce que le correcteur doit écrire à la place du mot en cours, ou null pour le garder. */
+    private String pendingCorrection(String word) {
+        if (!service.canCorrect(word)) return null;
         if (!word.equals(analysed)) { // l'espace est arrivé avant l'analyse
             List<Glide> loaded = loaded();
             List<String> found = Glide.suggest(loaded, centres(), word, 3);
             fix = Glide.correction(loaded, word, found);
             analysed = word;
         }
-        if (fix == null) return false;
+        if (fix == null) return null;
         String replacement = like(word, fix);
-        if (replacement.equals(word)) return false;
-        service.correct(word, replacement);
-        return true;
+        return replacement.equals(word) ? null : replacement;
     }
 
     /** Au centre ce que l'espace écrira, à gauche ce qui est tapé tel quel. */
@@ -1516,6 +1522,12 @@ class KeyboardView extends View {
     }
 
     private void typeAndRefresh(String text) {
+        // Une ponctuation termine le mot : il est corrigé avant qu'elle s'écrive.
+        if (text.length() == 1 && ".,;:!?".contains(text)) {
+            String word = service.currentWord();
+            String replacement = pendingCorrection(word);
+            if (replacement != null) service.correctBeforePunctuation(word, replacement);
+        }
         if (!service.type(text)) return;
         // Un point vient d'ajouter un espace : lettres en majuscule.
         if (page != LETTERS) open(LETTERS);
@@ -1592,7 +1604,7 @@ class KeyboardView extends View {
             case "voice": service.voice(); break;
             case "search": service.search(); break;
             case "switch": service.switchKeyboard(); break;
-            case "comma": service.type(","); break;
+            case "comma": typeAndRefresh(","); break;
             case "period": typeAndRefresh("."); break;
             case "edit": open(page == EDIT ? LETTERS : EDIT); break;
             case "all": service.menu(android.R.id.selectAll); break;

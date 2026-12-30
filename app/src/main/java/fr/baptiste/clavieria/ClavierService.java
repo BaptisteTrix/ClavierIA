@@ -98,7 +98,8 @@ public class ClavierService extends InputMethodService {
             if (afterPeriod(ic)) ic.deleteSurroundingText(1, 0);
             CharSequence before = ic.getTextBeforeCursor(1, 0);
             // Pas d'espace après un chiffre, pour garder « 3.14 ».
-            if (before != null && before.length() == 1 && !Character.isDigit(before.charAt(0))) {
+            if (before != null && before.length() == 1 && !Character.isDigit(before.charAt(0))
+                    && !Character.isWhitespace(nextChar(ic))) {
                 ic.commitText(". ", 1);
                 autoSpaced = true;
                 return true;
@@ -107,7 +108,8 @@ public class ClavierService extends InputMethodService {
         // La virgule est suivie tout de suite d'un espace, sauf après un chiffre (« 3,14 »).
         if (text.equals(",") && isProse()) {
             CharSequence before = ic.getTextBeforeCursor(1, 0);
-            if (before != null && before.length() == 1 && !Character.isDigit(before.charAt(0))) {
+            if (before != null && before.length() == 1 && !Character.isDigit(before.charAt(0))
+                    && !Character.isWhitespace(nextChar(ic))) {
                 ic.commitText(", ", 1);
                 autoSpaced = true;
                 return false;
@@ -187,12 +189,37 @@ public class ClavierService extends InputMethodService {
         InputConnection ic = getCurrentInputConnection();
         String current = currentWord();
         if (ic == null || current.isEmpty()) return;
+        char next = nextChar(ic);
+        boolean spaced = next == ' ';
+        boolean punctuated = ".,;:!?)".indexOf(next) >= 0;
+        String inserted = spaced || punctuated ? word : word + " ";
         ic.beginBatchEdit();
         ic.deleteSurroundingText(current.length(), 0);
-        ic.commitText(word + " ", 1);
+        // En revenant sur un ancien mot, on passe l'espace existant au lieu d'en ajouter un.
+        ic.commitText(inserted, spaced ? 2 : 1);
         ic.endBatchEdit();
-        completed = true;
+        completed = !spaced && !punctuated;
         bySpace = false;
+    }
+
+    /** Le caractère qui suit le curseur, ou 0 à la fin du texte. */
+    private static char nextChar(InputConnection ic) {
+        CharSequence after = ic.getTextAfterCursor(1, 0);
+        return after == null || after.length() == 0 ? 0 : after.charAt(0);
+    }
+
+    /** Corrige le mot en cours sans rien ajouter, juste avant une ponctuation. */
+    void correctBeforePunctuation(String typed, String word) {
+        InputConnection ic = getCurrentInputConnection();
+        String current = currentWord();
+        if (ic == null || current.isEmpty()) return;
+        ic.beginBatchEdit();
+        ic.deleteSurroundingText(current.length(), 0);
+        ic.commitText(word, 1);
+        ic.endBatchEdit();
+        completed = false;
+        typedWord = typed;
+        correctedWord = word;
     }
 
     /** Le mot en cours peut-il être remplacé sans qu'on le demande ? */
@@ -208,10 +235,14 @@ public class ClavierService extends InputMethodService {
 
     /** La barre d'espace applique la proposition du correcteur. */
     void correct(String typed, String word) {
+        InputConnection ic = getCurrentInputConnection();
+        boolean spaced = ic != null && nextChar(ic) == ' ';
         complete(word);
         bySpace = true;
-        typedWord = typed;
-        correctedWord = word + " ";
+        typedWord = spaced ? typed + " " : typed;
+        // Ce qui précède le curseur après la correction, pour pouvoir l'annuler.
+        CharSequence before = ic == null ? null : ic.getTextBeforeCursor(word.length() + 1, 0);
+        correctedWord = before != null && before.toString().endsWith(" ") ? word + " " : word;
     }
 
     /** Effacer juste après une correction rend le mot tel qu'il a été tapé. */
@@ -223,7 +254,7 @@ public class ClavierService extends InputMethodService {
         ic.deleteSurroundingText(correctedWord.length(), 0);
         ic.commitText(typedWord, 1);
         ic.endBatchEdit();
-        rejected = typedWord;
+        rejected = typedWord.trim();
         correctedWord = null;
         return true;
     }
