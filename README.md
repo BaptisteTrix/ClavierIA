@@ -29,7 +29,7 @@ Le clavier n'envoie ni n'enregistre ce qui est tapé.
 - Appui long : espace = langue (EN·FR en QWERTY, FR en AZERTY, RU) ou autre clavier, virgule = saisie vocale, lettre ou point = menu (glisser pour choisir).
 - Page des symboles : l'apostrophe ramène aux lettres ; « ? » ou « & » puis espace aussi.
 - ?123, =\\< et 123 : symboles et pavé numérique.
-- Deux appuis sur ⇧ : verrouillage des majuscules. Deux espaces : point.
+- Deux appuis sur ⇧ : verrouillage des majuscules. Deux espaces : virgule, point ou rien (réglage « Double espace »).
 - Un point ajoute un espace et passe en majuscule (sauf après un chiffre, et dans les adresses et mots de passe).
 - Effacer maintenu accélère en trois paliers ; maintenu puis glissé vers la gauche, il vide tout le champ.
 - Une virgule ajoute tout de suite un espace (sauf après un chiffre, et dans les adresses et mots de passe).

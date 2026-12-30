@@ -21,6 +21,8 @@ public class ClavierService extends InputMethodService {
     private String glided;
     /** Vrai juste après un mot choisi dans la barre, suivi de son espace. */
     private boolean completed;
+    /** Vrai si cet espace vient d'une correction : un second appui compte comme double espace. */
+    private boolean bySpace;
     /** Dernière correction automatique, pour pouvoir l'annuler avec effacer. */
     private String typedWord, correctedWord;
     /** Mot que l'utilisateur a rétabli : on ne le corrige plus. */
@@ -190,6 +192,7 @@ public class ClavierService extends InputMethodService {
         ic.commitText(word + " ", 1);
         ic.endBatchEdit();
         completed = true;
+        bySpace = false;
     }
 
     /** Le mot en cours peut-il être remplacé sans qu'on le demande ? */
@@ -206,6 +209,7 @@ public class ClavierService extends InputMethodService {
     /** La barre d'espace applique la proposition du correcteur. */
     void correct(String typed, String word) {
         complete(word);
+        bySpace = true;
         typedWord = typed;
         correctedWord = word + " ";
     }
@@ -322,12 +326,12 @@ public class ClavierService extends InputMethodService {
         ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).showInputMethodPicker();
     }
 
-    /** Un double espace après un mot écrit un point, comme sur iPhone. */
+    /** Un double espace après un mot écrit une virgule ou un point, au choix. */
     void space() {
         InputConnection ic = getCurrentInputConnection();
         if (ic == null) return;
         // L'espace est déjà là après un mot choisi : on n'en ajoute pas un second.
-        if (completed) {
+        if (completed && !bySpace) {
             completed = false;
             CharSequence last = ic.getTextBeforeCursor(1, 0);
             if (last != null && last.toString().equals(" ")) return;
@@ -340,10 +344,13 @@ public class ClavierService extends InputMethodService {
             return;
         }
         CharSequence before = ic.getTextBeforeCursor(2, 0);
-        if (before != null && before.length() == 2 && before.charAt(1) == ' '
+        String mark = keyboard == null ? "" : keyboard.doubleSpace();
+        completed = false;
+        if (!mark.isEmpty() && before != null && before.length() == 2 && before.charAt(1) == ' '
                 && Character.isLetterOrDigit(before.charAt(0))) {
             ic.deleteSurroundingText(1, 0);
-            type(". ");
+            type(mark + " ");
+            autoSpaced = true;
         } else {
             type(" ");
         }

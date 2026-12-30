@@ -42,11 +42,11 @@ class KeyboardView extends View {
             SYMBOLS2 = 5, NUMPAD = 6, LANG = 7,
             VIBRATION = 8;
     /** Le panneau de réglages est plus haut que les touches, pour rester lisible. */
-    private static final float PANEL_EXTRA = 250, SELECTOR = 105;
+    private static final float PANEL_EXTRA = 300, SELECTOR = 105;
     private static final String[] STYLES = {"Pastilles", "Tuiles", "Couleurs", "Liste"};
     private static final int[] TINTS = {0xFF7F6BE0, 0xFF378ADD, 0xFF1D9E75, 0xFF4E9A2A,
             0xFFD9772B, 0xFFC0519A, 0xFFD6504F, 0xFFB98A17, 0xFF378ADD, 0xFF7F6BE0,
-            0xFF1D9E75, 0xFF4E9A2A};
+            0xFF1D9E75, 0xFF4E9A2A, 0xFFD9772B};
     /** Niveaux d'intensité : durée et force (la durée sert aux vibreurs sans réglage de force). */
     private static final long[] VIBRATION_MS = {25, 40, 55, 75, 100};
     private static final int[] VIBRATION_FORCE = {180, 255, 255, 255, 255};
@@ -110,7 +110,8 @@ class KeyboardView extends View {
     private static final String[] HANDS = {"Non", "Gauche", "Droite"};
     private static final String[] TILES = {"theme", "font", "edit", "lang",
             "numbers", "sound", "vibration", "hand",
-            "height", "textsize", "symbols", "settings"};
+            "height", "textsize", "symbols", "settings", "doublespace"};
+    private static final String[] DOUBLE_SPACE = {"Virgule", "Point", "Non"};
 
     private static final class Key {
         final String id, label, alt;
@@ -204,6 +205,12 @@ class KeyboardView extends View {
 
     private void cycle(String name, int fallback, int count) {
         prefs.edit().putInt(name, (pref(name, fallback) + 1) % count).apply();
+    }
+
+    /** Ce qu'écrivent deux appuis sur espace : virgule, point ou rien de plus. */
+    String doubleSpace() {
+        String[] marks = {",", ".", ""};
+        return marks[pref("doublespace", 0)];
     }
 
     boolean isDark() {
@@ -476,13 +483,14 @@ class KeyboardView extends View {
                 {"Vibration", pref("vibration", 1) == 1 ? "Oui · " + (intensity() + 1) : "Non"},
                 {"Une main", HANDS[pref("hand", 0)]},
                 {"Hauteur", SIZES[pref("height", 1)]}, {"Taille texte", SIZES[pref("textsize", 1)]},
-                {"Symboles", "Ouvrir"}, {"Réglages", "Ouvrir"}};
+                {"Symboles", "Ouvrir"}, {"Réglages", "Ouvrir"},
+                {"Double espace", DOUBLE_SPACE[pref("doublespace", 0)]}};
         float total = keysHeight() / unit() + PANEL_EXTRA;
         float area = total - SELECTOR;
         int style = pref("style", 3);
         if (style == 3) {
-            float pills = area * .2f, row = area * .12f, last = area - pills - 5 * row;
-            int[] top = {4, 5, 6, 7}, list = {0, 1, 3, 8, 9}, bottom = {2, 10, 11};
+            float pills = area * .18f, row = area * .11f, last = area - pills - 6 * row;
+            int[] top = {4, 5, 6, 7}, list = {0, 1, 3, 8, 9, 12}, bottom = {2, 10, 11};
             for (int i = 0; i < top.length; i++) {
                 int t = top[i];
                 tile(TILES[t], tiles[t][0], tiles[t][1], 24 + i * 286, 24 + (i + 1) * 286, 0, pills);
@@ -495,11 +503,12 @@ class KeyboardView extends View {
                 int t = bottom[i];
                 float width = 1142f / 3;
                 tile(TILES[t], tiles[t][0], tiles[t][1], 24 + i * width, 24 + (i + 1) * width,
-                        pills + 5 * row, last);
+                        pills + 6 * row, last);
             }
         } else {
             int columns = style == 2 ? 2 : 4;
-            float height = area / (12 / columns), width = 1142f / columns;
+            int rows = (TILES.length + columns - 1) / columns;
+            float height = area / rows, width = 1142f / columns;
             for (int i = 0; i < TILES.length; i++) {
                 float left = 24 + (i % columns) * width;
                 tile(TILES[i], tiles[i][0], tiles[i][1], left, left + width,
@@ -1240,6 +1249,7 @@ class KeyboardView extends View {
                     line(canvas, 23 * cos, 23 * sin, 30 * cos, 30 * sin);
                 }
                 break;
+            case "i_doublespace": draw(canvas, ", .", 0, -6, 56, color); break;
             case "i_font": draw(canvas, "Aa", 0, 0, 50, color); break;
             case "i_numbers": draw(canvas, "123", 0, 0, 40, color); break;
             case "i_textsize": draw(canvas, "tT", 0, 0, 50, color); break;
@@ -1624,6 +1634,7 @@ class KeyboardView extends View {
             case "height": cycle("height", 1, 3); build(); break;
             case "textsize": cycle("textsize", 1, 3); build(); break;
             case "settings": service.openSettings(); break;
+            case "doublespace": cycle("doublespace", 0, 3); build(); break;
             case "shift":
                 long now = System.currentTimeMillis();
                 if (capsLock) {
