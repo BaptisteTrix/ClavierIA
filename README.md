@@ -24,7 +24,7 @@ Le clavier n'envoie ni n'enregistre ce qui est tapé.
 - Panneau de réglages : quatre affichages au choix en bas (Pastilles, Tuiles, Couleurs, Liste).
 - Appui long sur Vibration : intensité sur cinq niveaux.
 - Saisie glissée : passer le doigt de lettre en lettre écrit le mot (français, anglais, russe) ; le mot deviné s'affiche pendant le tracé, les propositions dans la barre du haut, et effacer retire le mot entier.
-- Correcteur : pendant la frappe, la barre du haut propose corrections et fins de mots ; rien n'est remplacé sans appui.
+- Correcteur : pendant la frappe, la barre du haut propose corrections et fins de mots ; l'espace applique la proposition du centre, effacer juste après rend le mot tapé, et un point ou une virgule se colle au mot.
 - Glisser sur la barre d'espace : déplacer le curseur.
 - Appui long : espace = langue (EN·FR en QWERTY, FR en AZERTY, RU) ou autre clavier, virgule = saisie vocale, lettre ou point = menu (glisser pour choisir).
 - Page des symboles : l'apostrophe ramène aux lettres ; « ? » ou « & » puis espace aussi.

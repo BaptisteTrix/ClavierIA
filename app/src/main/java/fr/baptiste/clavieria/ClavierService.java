@@ -21,6 +21,10 @@ public class ClavierService extends InputMethodService {
     private String glided;
     /** Vrai juste après un mot choisi dans la barre, suivi de son espace. */
     private boolean completed;
+    /** Dernière correction automatique, pour pouvoir l'annuler avec effacer. */
+    private String typedWord, correctedWord;
+    /** Mot que l'utilisateur a rétabli : on ne le corrige plus. */
+    private String rejected;
 
     @Override
     public View onCreateInputView() {
@@ -34,6 +38,8 @@ public class ClavierService extends InputMethodService {
         autoSpaced = false;
         glided = null;
         completed = false;
+        correctedWord = null;
+        rejected = null;
         int type = info.inputType & InputType.TYPE_MASK_CLASS;
         boolean numeric = type == InputType.TYPE_CLASS_NUMBER
                 || type == InputType.TYPE_CLASS_PHONE
@@ -177,6 +183,38 @@ public class ClavierService extends InputMethodService {
         completed = true;
     }
 
+    /** Le mot en cours peut-il être remplacé sans qu'on le demande ? */
+    boolean canCorrect(String word) {
+        InputConnection ic = getCurrentInputConnection();
+        if (ic == null || word.isEmpty() || word.equals(rejected)) return false;
+        // Rien dans un lien ou une adresse tapés au milieu d'un message.
+        CharSequence before = ic.getTextBeforeCursor(word.length() + 1, 0);
+        if (before == null || before.length() <= word.length()) return true;
+        char previous = before.charAt(0);
+        return Character.isWhitespace(previous) || "(\"«".indexOf(previous) >= 0;
+    }
+
+    /** La barre d'espace applique la proposition du correcteur. */
+    void correct(String typed, String word) {
+        complete(word);
+        typedWord = typed;
+        correctedWord = word + " ";
+    }
+
+    /** Effacer juste après une correction rend le mot tel qu'il a été tapé. */
+    private boolean undoCorrection(InputConnection ic) {
+        if (correctedWord == null) return false;
+        CharSequence before = ic.getTextBeforeCursor(correctedWord.length(), 0);
+        if (before == null || !before.toString().equals(correctedWord)) return false;
+        ic.beginBatchEdit();
+        ic.deleteSurroundingText(correctedWord.length(), 0);
+        ic.commitText(typedWord, 1);
+        ic.endBatchEdit();
+        rejected = typedWord;
+        correctedWord = null;
+        return true;
+    }
+
     /** Déplace le curseur d'un caractère, sans sortir du texte. */
     void moveCursor(boolean right) {
         InputConnection ic = getCurrentInputConnection();
@@ -184,6 +222,8 @@ public class ClavierService extends InputMethodService {
         CharSequence next = right ? ic.getTextAfterCursor(1, 0) : ic.getTextBeforeCursor(1, 0);
         if (next != null && next.length() == 0) return;
         glided = null;
+        completed = false;
+        correctedWord = null;
         sendDownUpKeyEvents(right ? KeyEvent.KEYCODE_DPAD_RIGHT : KeyEvent.KEYCODE_DPAD_LEFT);
     }
 
@@ -220,6 +260,11 @@ public class ClavierService extends InputMethodService {
         autoSpaced = false;
         completed = false;
         InputConnection ic = getCurrentInputConnection();
+        if (ic != null && android.text.TextUtils.isEmpty(ic.getSelectedText(0))
+                && undoCorrection(ic)) {
+            return;
+        }
+        correctedWord = null;
         // Juste après un mot glissé, effacer retire le mot entier.
         if (ic != null && endsWithGlided(ic)) {
             ic.deleteSurroundingText(glided.length(), 0);
