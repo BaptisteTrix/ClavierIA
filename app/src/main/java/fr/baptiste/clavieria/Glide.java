@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -40,12 +41,14 @@ class Glide {
     }
 
     private final List<Word> words = new ArrayList<>();
+    private final Map<String, Integer> ranks = new HashMap<>();
 
     /** Un mot par ligne, du plus fréquent au plus rare. */
     void load(BufferedReader reader) throws IOException {
         String line;
         for (int rank = 0; (line = reader.readLine()) != null; rank++) {
             words.add(new Word(line, letters(line), rank));
+            ranks.put(line, rank);
         }
     }
 
@@ -94,6 +97,34 @@ class Glide {
         List<String> out = new ArrayList<>();
         for (Match m : best) out.add(m.text);
         return out;
+    }
+
+    private static int rank(List<Glide> dictionaries, String word) {
+        int best = -1;
+        for (Glide dictionary : dictionaries) {
+            Integer rank = dictionary.ranks.get(word);
+            if (rank != null && (best < 0 || rank < best)) best = rank;
+        }
+        return best;
+    }
+
+    /**
+     * Le mot que la barre d'espace doit écrire à la place de celui tapé, ou null pour le garder.
+     * Un mot connu n'est changé que pour un accent ou une apostrophe oubliés.
+     *
+     * @param found les propositions de {@link #suggest}
+     */
+    static String correction(List<Glide> dictionaries, String typed, List<String> found) {
+        String t = typed.toLowerCase().replace('’', '\'');
+        if (t.length() < 2 || found.isEmpty()) return null;
+        int known = rank(dictionaries, t);
+        for (String word : found) {
+            if (!plain(word).equals(plain(t))) continue;
+            if (word.equals(t)) continue;
+            // « tres » → « très », mais « ou » reste « ou ».
+            if (known < 0 || (rank(dictionaries, word) + 1) * 4 < known + 1) return word;
+        }
+        return known < 0 && t.length() > 2 && !found.get(0).equals(t) ? found.get(0) : null;
     }
 
     /** Lettres ajoutées, oubliées, remplacées ou inversées. */

@@ -10,6 +10,7 @@ import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.media.AudioAttributes;
 import android.media.AudioManager;
+import android.os.Build;
 import android.os.SystemClock;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
@@ -18,6 +19,7 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowInsets;
+import android.view.WindowManager;
 import android.widget.PopupWindow;
 
 import java.io.BufferedReader;
@@ -132,7 +134,7 @@ class KeyboardView extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final List<Key> keys = new ArrayList<>();
     private int page = LETTERS;
-    private int bottomInset;
+    private int bottomInset, reportedInset;
     private boolean shift, capsLock;
     private long lastShiftTap;
     private Key pressed;
@@ -152,6 +154,8 @@ class KeyboardView extends View {
     private volatile int wordNumber;
     /** Vrai si la barre montre les propositions d'un mot glissé. */
     private boolean glideSuggestions;
+    /** Dernier mot analysé et ce que la barre d'espace mettrait à sa place (ou null). */
+    private String analysed, fix;
     private boolean gliding, movingCursor;
     private float cursorX;
 
@@ -243,7 +247,9 @@ class KeyboardView extends View {
     /** validate : le champ attend une action (OK, rechercher…) plutôt qu'un retour à la ligne. */
     void reset(boolean numeric, boolean validate) {
         release();
+        requestApplyInsets();
         suggestions.clear();
+        analysed = null;
         action = validate;
         awaitingSpace = false;
         page = numeric ? SYMBOLS : LETTERS;
@@ -304,7 +310,7 @@ class KeyboardView extends View {
         final String word = service.currentWord();
         final int number = ++wordNumber;
         if (word.isEmpty()) {
-            showCorrections(word, new ArrayList<>());
+            showCorrections(word, new ArrayList<>(), null);
             return;
         }
         final Map<Character, float[]> centres = centres();
@@ -312,26 +318,50 @@ class KeyboardView extends View {
         guesser.execute(() -> {
             if (number != wordNumber) return; // une autre lettre est déjà arrivée
             List<String> found = Glide.suggest(loaded, centres, word, 3);
+            String replacement = Glide.correction(loaded, word, found);
             post(() -> {
-                if (number == wordNumber && !gliding) showCorrections(word, found);
+                if (number == wordNumber && !gliding) showCorrections(word, found, replacement);
             });
         });
     }
 
-    /** Au centre la meilleure proposition, à gauche ce qui est tapé tel quel. */
-    private void showCorrections(String word, List<String> found) {
+    /** Reprend la casse du mot tapé. */
+    private static String like(String typed, String w) {
+        if (typed.length() > 1 && typed.equals(typed.toUpperCase())) return w.toUpperCase();
+        return Character.isUpperCase(typed.charAt(0))
+                ? w.substring(0, 1).toUpperCase() + w.substring(1) : w;
+    }
+
+    /** Applique la correction au moment de l'espace. Faux s'il n'y a rien à changer. */
+    private boolean correctOnSpace() {
+        if (page != LETTERS) return false;
+        String word = service.currentWord();
+        if (!service.canCorrect(word)) return false;
+        if (!word.equals(analysed)) { // l'espace est arrivé avant l'analyse
+            List<Glide> loaded = loaded();
+            List<String> found = Glide.suggest(loaded, centres(), word, 3);
+            fix = Glide.correction(loaded, word, found);
+            analysed = word;
+        }
+        if (fix == null) return false;
+        String replacement = like(word, fix);
+        if (replacement.equals(word)) return false;
+        service.correct(word, replacement);
+        return true;
+    }
+
+    /** Au centre ce que l'espace écrira, à gauche ce qui est tapé tel quel. */
+    private void showCorrections(String word, List<String> found, String replacement) {
+        analysed = word;
+        fix = replacement;
         List<String> words = new ArrayList<>();
         if (!word.isEmpty()) {
-            boolean first = Character.isUpperCase(word.charAt(0));
-            boolean all = word.length() > 1 && word.equals(word.toUpperCase());
-            for (String w : found) {
-                if (all) w = w.toUpperCase();
-                else if (first) w = w.substring(0, 1).toUpperCase() + w.substring(1);
-                words.add(w);
-            }
-            if (words.isEmpty()) {
-                words.add(word);
-            } else if (!words.get(0).equals(word)) {
+            for (String w : found) words.add(like(word, w));
+            String main = replacement != null && service.canCorrect(word)
+                    ? like(word, replacement) : word;
+            words.remove(main);
+            words.add(0, main);
+            if (!main.equals(word)) {
                 words.remove(word);
                 words.add(1, word);
             }
@@ -527,6 +557,7 @@ class KeyboardView extends View {
     @Override
     protected void onMeasure(int widthSpec, int heightSpec) {
         float extra = page == PANEL ? PANEL_EXTRA * unit() : 0;
+        bottomInset = navigationInset();
         int height = Math.round((TOOLBAR + PADDING) * unit() + keysHeight() + extra) + bottomInset;
         setMeasuredDimension(MeasureSpec.getSize(widthSpec), height);
     }
@@ -540,12 +571,33 @@ class KeyboardView extends View {
     @Override
     @SuppressWarnings("deprecation")
     public WindowInsets onApplyWindowInsets(WindowInsets insets) {
-        int bottom = insets.getSystemWindowInsetBottom();
-        if (bottom != bottomInset) {
-            bottomInset = bottom;
-            requestLayout();
-        }
+        reportedInset = insets.getSystemWindowInsetBottom();
+        if (reportedInset > 0) prefs.edit().putInt(insetKey(), reportedInset).apply();
+        if (navigationInset() != bottomInset) requestLayout();
         return insets;
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        requestApplyInsets();
+    }
+
+    private String insetKey() {
+        return "inset" + getResources().getConfiguration().orientation;
+    }
+
+    /**
+     * Hauteur à laisser sous les touches. Depuis Android 15 le clavier s'étend sous la barre de
+     * navigation et le système n'annonce pas toujours sa hauteur : on reprend alors la dernière.
+     */
+    private int navigationInset() {
+        if (reportedInset > 0 || Build.VERSION.SDK_INT < 35) return reportedInset;
+        int saved = pref(insetKey(), 0);
+        if (saved > 0) return saved;
+        WindowManager manager = (WindowManager) getContext().getSystemService(Context.WINDOW_SERVICE);
+        return manager.getCurrentWindowMetrics().getWindowInsets()
+                .getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()).bottom;
     }
 
     @Override
@@ -1545,7 +1597,7 @@ class KeyboardView extends View {
                 break;
             case "enter": service.enter(); break;
             case "space":
-                service.space();
+                if (!correctOnSpace()) service.space();
                 // Après « ? » ou « & » puis espace, on revient aux lettres.
                 if (returnOnSpace && page == SYMBOLS) {
                     open(LETTERS);
