@@ -944,8 +944,12 @@ class KeyboardView extends View {
             addPoint(e.getHistoricalX(index, h), e.getHistoricalY(index, h));
         }
         addPoint(e.getX(index), e.getY(index));
-        if (!gliding && Math.hypot(e.getX(index) - downX, e.getY(index) - downY)
-                > .9f * pressed.box.width() && service.canGlide()) {
+        double moved = Math.hypot(e.getX(index) - downX, e.getY(index) - downY);
+        // Un départ lent ne doit pas ouvrir la boîte d'appui long : le doigt s'en va déjà.
+        if (!gliding && moved > .3f * pressed.box.width() && service.canGlide()) {
+            removeCallbacks(longPress);
+        }
+        if (!gliding && moved > .9f * pressed.box.width() && service.canGlide()) {
             removeCallbacks(longPress);
             gliding = true;
         }
