@@ -8,6 +8,8 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Saisie glissée : compare le tracé du doigt au tracé idéal de chaque mot du dictionnaire.
@@ -72,6 +74,15 @@ class Glide {
      */
     static List<String> suggest(List<Glide> dictionaries, Map<Character, float[]> keys,
                                 String typed, int count) {
+        // « l'aut » : on complète « aut » et on remet « l' » devant.
+        Matcher elided = elision(dictionaries, typed);
+        if (elided != null) {
+            List<String> out = new ArrayList<>();
+            for (String word : suggest(dictionaries, keys, elided.group(2), count)) {
+                out.add(elided.group(1).toLowerCase() + word);
+            }
+            return out;
+        }
         List<Match> best = new ArrayList<>();
         String t = plain(typed);
         if (t.isEmpty()) return new ArrayList<>();
@@ -99,6 +110,18 @@ class Glide {
         return out;
     }
 
+    private static final Pattern ELISION = Pattern.compile(
+            "((?:[ldjcnmts]|qu|jusqu|lorsqu|puisqu)['’])(.+)", Pattern.CASE_INSENSITIVE);
+
+    /** Découpe « l'auto » en « l' » et « auto », sauf si le mot entier est connu. */
+    private static Matcher elision(List<Glide> dictionaries, String typed) {
+        Matcher m = ELISION.matcher(typed);
+        if (!m.matches() || rank(dictionaries, typed.toLowerCase().replace('’', '\'')) >= 0) {
+            return null;
+        }
+        return m;
+    }
+
     private static int rank(List<Glide> dictionaries, String word) {
         int best = -1;
         for (Glide dictionary : dictionaries) {
@@ -117,12 +140,30 @@ class Glide {
     static String correction(List<Glide> dictionaries, String typed, List<String> found) {
         String t = typed.toLowerCase().replace('’', '\'');
         if (t.length() < 2 || found.isEmpty()) return null;
+        Matcher elided = elision(dictionaries, t);
+        if (elided != null) {
+            String rest = elided.group(2);
+            List<String> words = new ArrayList<>();
+            for (String word : found) {
+                if (word.startsWith(elided.group(1))) {
+                    words.add(word.substring(elided.group(1).length()));
+                }
+            }
+            String fixed = correction(dictionaries, rest, words);
+            return fixed == null ? null : elided.group(1) + fixed;
+        }
         int known = rank(dictionaries, t);
         for (String word : found) {
             if (!plain(word).equals(plain(t))) continue;
             if (word.equals(t)) continue;
             // « tres » → « très », mais « ou » reste « ou ».
             if (known < 0 || (rank(dictionaries, word) + 1) * 4 < known + 1) return word;
+        }
+        // Un mot composé de mots connus (« vingt-deux ») est terminé.
+        if (known < 0 && t.indexOf('-') > 0) {
+            boolean all = true;
+            for (String part : t.split("-")) all &= rank(dictionaries, part) >= 0;
+            if (all) return null;
         }
         return known < 0 && t.length() > 2 && !found.get(0).equals(t) ? found.get(0) : null;
     }
