@@ -118,16 +118,29 @@ class Glide {
 
     private static final Pattern NO_APOSTROPHE =
             Pattern.compile("(jusqu|lorsqu|puisqu|qu|[ldjcnmts])([aeiouh].+)");
+    /** À l'oral, « je » s'écrit aussi « j' » devant une consonne : « j'verrais ». */
+    private static final Pattern SPOKEN_J = Pattern.compile("(j)([b-df-hj-np-tv-z].+)");
+
+    /** Formes orales présentes telles quelles dans les listes, à écrire avec l'apostrophe. */
+    private static final List<String> SPOKEN =
+            Arrays.asList("jsuis", "jvais", "jte", "jme", "jpeux", "jsais");
 
     /**
      * « jaimerais » → « j'aimerais » : l'apostrophe a été oubliée devant un mot français connu.
      * Le dictionnaire français est le dernier de la liste.
      */
     private static String joined(List<Glide> dictionaries, String typed) {
-        Matcher m = NO_APOSTROPHE.matcher(plain(typed));
-        if (dictionaries.isEmpty() || typed.indexOf('\'') >= 0 || typed.indexOf('’') >= 0
-                || !m.matches()) {
+        if (dictionaries.isEmpty() || typed.indexOf('\'') >= 0 || typed.indexOf('’') >= 0) {
             return null;
+        }
+        Matcher m = NO_APOSTROPHE.matcher(plain(typed));
+        if (!m.matches()) {
+            m = SPOKEN_J.matcher(plain(typed));
+            // Seulement pour ce qui n'est pas déjà un mot (« jsp », « jour »).
+            if (!m.matches() || rank(dictionaries, typed.toLowerCase()) >= 0
+                    && !SPOKEN.contains(plain(typed))) {
+                return null;
+            }
         }
         Word rest = null;
         for (Word w : dictionaries.get(dictionaries.size() - 1).words) {
@@ -200,6 +213,8 @@ class Glide {
             for (String part : t.split("-")) all &= rank(dictionaries, part) >= 0;
             if (all) return null;
         }
+        // Le « j » du début n'est jamais retiré : « jverai » ne devient pas « vrai ».
+        if (t.matches("j[b-df-hj-np-tv-z].+") && !found.get(0).startsWith("j")) return null;
         return known < 0 && t.length() > 2 && !found.get(0).equals(t) ? found.get(0) : null;
     }
 
