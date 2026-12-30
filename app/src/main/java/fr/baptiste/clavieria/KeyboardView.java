@@ -98,7 +98,7 @@ class KeyboardView extends View {
     private static final float POPUP_PADDING = 25;
 
     private Popup popup;
-    private boolean awaitingSpace;
+    private boolean numericField;
     private long repeatStart, lastVibration;
     private PopupWindow popupWindow;
     private float downY;
@@ -258,7 +258,7 @@ class KeyboardView extends View {
         suggestions.clear();
         analysed = null;
         action = validate;
-        awaitingSpace = false;
+        numericField = numeric;
         page = numeric ? SYMBOLS : LETTERS;
         shift = false;
         capsLock = false;
@@ -1543,9 +1543,6 @@ class KeyboardView extends View {
     }
 
     private void tap(Key k) {
-        boolean returnOnSpace = awaitingSpace;
-        awaitingSpace = page == SYMBOLS && k.id.equals("char")
-                && (k.label.equals("?") || k.label.equals("&"));
         if (k.id.startsWith("sugg")) {
             int index = k.id.charAt(4) - '0';
             if (index >= suggestions.size()) return;
@@ -1615,8 +1612,9 @@ class KeyboardView extends View {
             case "enter": service.enter(); break;
             case "space":
                 if (!correctOnSpace()) service.space();
-                // Après « ? » ou « & » puis espace, on revient aux lettres.
-                if (returnOnSpace && page == SYMBOLS) {
+                // Sur les pages de chiffres et symboles, espace ramène aux lettres
+                // (sauf dans un champ numérique, où il n'y a rien à écrire en lettres).
+                if (!numericField && (page == SYMBOLS || page == SYMBOLS2 || page == NUMPAD)) {
                     open(LETTERS);
                     service.updateShift();
                 }
