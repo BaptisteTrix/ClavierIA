@@ -65,8 +65,8 @@ class KeyboardView extends View {
     private static final String[][] POPUPS_EN = {
             {"a", "æ ã å ā", "@ à á â ä"},
             {"e", "ē ê ë", "è 3 é"},
-            {"u", "ū û ü", "ù 7 ú"},
-            {"i", "ī î ï", "ì 8 í"},
+            {"u", "ū ü ù", "û 7 ú"},
+            {"i", "ì ï ī", "î 8 í"},
             {"o", "õ ō ø œ", "ò ö ô ó 9"},
             {"y", "", "6 ÿ"},
             {"s", "", "# ß"},
@@ -1071,19 +1071,19 @@ class KeyboardView extends View {
         paint.setShadowLayer(16 * u, 0, 4 * u, 0x88000000);
         canvas.drawRoundRect(p.left - 25 * u, p.top, p.left + width + 25 * u,
                 p.top + p.rows.length * p.cellHeight + 2 * POPUP_PADDING * u,
-                36 * u, 36 * u, paint);
+                24 * u, 24 * u, paint);
         paint.clearShadowLayer();
         for (int r = 0; r < p.rows.length; r++) {
             for (int c = 0; c < p.rows[r].length; c++) {
                 float x = p.rowLeft(r) + c * p.cellWidth, y = p.top + POPUP_PADDING * u + r * p.cellHeight;
                 boolean chosen = r == p.row && c == p.column;
                 if (chosen) {
-                    fill(0xFFAFC6F7);
+                    fill(0xFF3B82F6);
                     canvas.drawRoundRect(x + u, y, x + p.cellWidth - u,
-                            y + p.cellHeight, 18 * u, 18 * u, paint);
+                            y + p.cellHeight, 14 * u, 14 * u, paint);
                 }
                 draw(canvas, cased(p.rows[r][c]), x + p.cellWidth / 2, y + p.cellHeight / 2,
-                        72 * u, chosen ? 0xFF10203F : text);
+                        72 * u, chosen ? 0xFFFFFFFF : text);
             }
         }
     }
