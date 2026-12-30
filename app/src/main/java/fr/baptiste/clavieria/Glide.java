@@ -107,7 +107,42 @@ class Glide {
         }
         List<String> out = new ArrayList<>();
         for (Match m : best) out.add(m.text);
+        String joined = joined(dictionaries, typed);
+        if (joined != null) {
+            out.remove(joined);
+            out.add(0, joined);
+            while (out.size() > count) out.remove(out.size() - 1);
+        }
         return out;
+    }
+
+    private static final Pattern NO_APOSTROPHE =
+            Pattern.compile("(jusqu|lorsqu|puisqu|qu|[ldjcnmts])([aeiouh].+)");
+
+    /**
+     * « jaimerais » → « j'aimerais » : l'apostrophe a été oubliée devant un mot français connu.
+     * Le dictionnaire français est le dernier de la liste.
+     */
+    private static String joined(List<Glide> dictionaries, String typed) {
+        Matcher m = NO_APOSTROPHE.matcher(plain(typed));
+        if (dictionaries.isEmpty() || typed.indexOf('\'') >= 0 || typed.indexOf('’') >= 0
+                || !m.matches()) {
+            return null;
+        }
+        Word rest = null;
+        for (Word w : dictionaries.get(dictionaries.size() - 1).words) {
+            if (w.plain.equals(m.group(2)) && w.text.indexOf('\'') < 0) {
+                rest = w;
+                break; // la liste va du plus fréquent au plus rare
+            }
+        }
+        if (rest == null || rest.rank > 20000) return null;
+        // Un mot courant tel quel (« lune », « donner ») reste entier.
+        int known = rank(dictionaries, typed.toLowerCase());
+        if (known >= 0 && known < (rest.rank + 1) * 8) return null;
+        Integer french = dictionaries.get(dictionaries.size() - 1).ranks.get(typed.toLowerCase());
+        if (french != null && french < 5000) return null;
+        return m.group(1) + "'" + rest.text;
     }
 
     private static final Pattern ELISION = Pattern.compile(
