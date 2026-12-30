@@ -86,7 +86,7 @@ class Glide {
         List<Match> best = new ArrayList<>();
         String t = plain(typed);
         if (t.isEmpty()) return new ArrayList<>();
-        double allowed = t.length() < 3 ? 0 : t.length() < 6 ? 1 : 2;
+        double allowed = t.length() < 2 ? 0 : t.length() == 2 ? .7 : t.length() < 6 ? 1 : 2;
         for (Glide dictionary : dictionaries) {
             for (Word w : dictionary.words) {
                 double cost;
@@ -202,6 +202,20 @@ class Glide {
             return fixed == null ? null : elided.group(1) + fixed;
         }
         int known = rank(dictionaries, t);
+        // Un accent tapé est voulu : « là » ne redevient jamais « la ».
+        if ((known >= 0 || t.length() <= 3) && !t.equals(plain(t)) && t.indexOf('\'') < 0 && t.indexOf('-') < 0) {
+            return null;
+        }
+        // « ke » → « le » : mot de deux lettres inconnu ou rare, à une touche d'un mot très courant.
+        if (t.length() == 2 && (known < 0 || known > 8000)) {
+            for (String word : found) {
+                int rank = rank(dictionaries, word);
+                if (word.length() == 2 && rank >= 0 && rank < 100 && !plain(word).equals(plain(t))
+                        && (word.charAt(0) == t.charAt(0) || word.charAt(1) == t.charAt(1))) {
+                    return word;
+                }
+            }
+        }
         if (SPOKEN.contains(t) && found.get(0).indexOf('\'') > 0) return found.get(0);
         for (String word : found) {
             if (!plain(word).equals(plain(t))) continue;
