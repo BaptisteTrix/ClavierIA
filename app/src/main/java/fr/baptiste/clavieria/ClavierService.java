@@ -102,6 +102,15 @@ public class ClavierService extends InputMethodService {
                 return true;
             }
         }
+        // La virgule est suivie tout de suite d'un espace, sauf après un chiffre (« 3,14 »).
+        if (text.equals(",") && isProse()) {
+            CharSequence before = ic.getTextBeforeCursor(1, 0);
+            if (before != null && before.length() == 1 && !Character.isDigit(before.charAt(0))) {
+                ic.commitText(", ", 1);
+                autoSpaced = true;
+                return false;
+            }
+        }
         // Une lettre tapée juste après une virgule en est séparée par un espace.
         if (text.length() == 1 && Character.isLetter(text.charAt(0)) && isProse()) {
             CharSequence before = ic.getTextBeforeCursor(1, 0);
@@ -309,8 +318,10 @@ public class ClavierService extends InputMethodService {
             CharSequence last = ic.getTextBeforeCursor(1, 0);
             if (last != null && last.toString().equals(" ")) return;
         }
-        // L'espace est déjà là après un point : on n'en ajoute pas un second.
-        if (autoSpaced && afterPeriod(ic)) {
+        // L'espace est déjà là après un point ou une virgule : on n'en ajoute pas un second.
+        CharSequence two = ic.getTextBeforeCursor(2, 0);
+        if (autoSpaced && two != null
+                && (two.toString().equals(". ") || two.toString().equals(", "))) {
             autoSpaced = false;
             return;
         }
