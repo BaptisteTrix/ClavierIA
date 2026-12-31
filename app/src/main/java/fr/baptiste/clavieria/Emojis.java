@@ -14,7 +14,7 @@ import java.util.Set;
 
 /** Tous les emojis par catégorie, limités à ceux que le téléphone sait dessiner. */
 final class Emojis {
-    static final int ROWS = 5;
+    static final int COLUMNS = 8;
     static final String[] TITLES = {"Utilisés récemment", "Smileys et émotions",
             "Personnes et corps", "Animaux et nature", "Nourriture et boissons",
             "Voyages et lieux", "Activités", "Objets", "Symboles", "Drapeaux"};
@@ -24,9 +24,9 @@ final class Emojis {
     private final Set<String> toned = new HashSet<>();
     private final Paint paint = new Paint();
 
-    /** La grille, colonne par colonne ; les cases vides terminent une catégorie. */
+    /** La grille, rangée par rangée ; les cases vides terminent une catégorie. */
     final List<String> cells = new ArrayList<>();
-    /** Première colonne de chaque catégorie (0 = récents). */
+    /** Première rangée de chaque catégorie (0 = récents). */
     final int[] start = new int[TITLES.length];
 
     Emojis(Context context) {
@@ -51,24 +51,24 @@ final class Emojis {
     void arrange(String recents) {
         cells.clear();
         for (int g = 0; g < TITLES.length; g++) {
-            start[g] = cells.size() / ROWS;
+            start[g] = cells.size() / COLUMNS;
             if (g == 0) {
                 if (!recents.isEmpty()) for (String e : recents.split(" ")) cells.add(e);
             } else if (g <= groups.size()) {
                 cells.addAll(groups.get(g - 1));
             }
-            while (cells.size() % ROWS != 0) cells.add("");
+            while (cells.size() % COLUMNS != 0) cells.add("");
         }
     }
 
-    int columns() {
-        return cells.size() / ROWS;
+    int rows() {
+        return cells.size() / COLUMNS;
     }
 
-    int group(int column) {
+    int group(int row) {
         int group = 0;
         for (int g = 0; g < start.length; g++) {
-            if (start[g] <= column) group = g;
+            if (start[g] <= row) group = g;
         }
         return group;
     }

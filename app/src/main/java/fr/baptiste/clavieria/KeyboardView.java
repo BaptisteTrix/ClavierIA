@@ -117,7 +117,7 @@ class KeyboardView extends View {
 
     /** La page des emojis est plus haute, pour en montrer cinq rangées. */
     private static final float EMOJI_EXTRA = 220, EMOJI_TITLE = 75, EMOJI_TABS = 140;
-    private static final int EMOJI_COLUMNS = 8, RECENTS = 40;
+    private static final int RECENTS = 40;
     private Emojis emojis;
     private OverScroller scroller;
     private VelocityTracker velocity;
@@ -675,7 +675,7 @@ class KeyboardView extends View {
                 continue;
             }
             if (page == EMOJIS && k.id.startsWith("tab")) {
-                if (k.id.charAt(3) - '0' == emojis.group(firstColumn())) {
+                if (k.id.charAt(3) - '0' == emojis.group(firstRow())) {
                     fill(plain);
                     canvas.drawCircle(cx, cy, 42 * u, paint);
                 }
@@ -1201,40 +1201,45 @@ class KeyboardView extends View {
     }
 
     private float cellWidth() {
-        return gridWidth() / EMOJI_COLUMNS;
+        return gridWidth() / Emojis.COLUMNS;
     }
 
-    private int firstColumn() {
-        return (int) ((scroll + cellWidth() / 2) / cellWidth());
+    /** Cinq rangées sont visibles à la fois. */
+    private float cellHeight() {
+        return (gridBottom() - gridTop()) / 5;
+    }
+
+    private int firstRow() {
+        return (int) ((scroll + cellHeight() / 2) / cellHeight());
     }
 
     private float maxScroll() {
-        return Math.max(0, emojis.columns() * cellWidth() - gridWidth());
+        return Math.max(0, emojis.rows() * cellHeight() - (gridBottom() - gridTop()));
     }
 
-    private void scrollTo(float x) {
-        scroll = Math.max(0, Math.min(x, maxScroll()));
+    private void scrollTo(float y) {
+        scroll = Math.max(0, Math.min(y, maxScroll()));
         invalidate();
     }
 
     private void drawEmojis(Canvas canvas, int hint) {
-        float u = unit(), width = cellWidth(), left = gridLeft(), top = gridTop();
-        float height = (gridBottom() - top) / Emojis.ROWS;
+        float u = unit(), width = cellWidth(), height = cellHeight();
+        float left = gridLeft(), top = gridTop();
         fill(hint);
         paint.setTextAlign(Paint.Align.LEFT);
         paint.setTextSize(38 * u);
-        canvas.drawText(Emojis.TITLES[emojis.group(firstColumn())], left + 30 * u,
+        canvas.drawText(Emojis.TITLES[emojis.group(firstRow())], left + 30 * u,
                 top - 22 * u, paint);
         canvas.save();
         canvas.clipRect(left, top, left + gridWidth(), gridBottom());
         float size = Math.min(width * .66f, height * .72f);
-        for (int column = (int) (scroll / width); column < emojis.columns()
-                && column * width - scroll < gridWidth(); column++) {
-            for (int row = 0; row < Emojis.ROWS; row++) {
-                String emoji = emojis.cells.get(column * Emojis.ROWS + row);
+        for (int row = (int) (scroll / height); row < emojis.rows()
+                && row * height - scroll < gridBottom() - top; row++) {
+            for (int column = 0; column < Emojis.COLUMNS; column++) {
+                String emoji = emojis.cells.get(row * Emojis.COLUMNS + column);
                 if (!emoji.isEmpty()) {
-                    draw(canvas, emoji, left + (column + .5f) * width - scroll,
-                            top + (row + .5f) * height, size, 0xFF000000);
+                    draw(canvas, emoji, left + (column + .5f) * width,
+                            top + (row + .5f) * height - scroll, size, 0xFF000000);
                 }
             }
         }
@@ -1243,17 +1248,17 @@ class KeyboardView extends View {
 
     /** La case d'emoji sous le doigt, sous forme de touche ; null sur une case vide. */
     private Key emojiAt(float x, float y) {
-        float width = cellWidth(), top = gridTop();
-        float height = (gridBottom() - top) / Emojis.ROWS;
-        int column = (int) ((x - gridLeft() + scroll) / width);
-        int row = Math.min(Emojis.ROWS - 1, (int) ((y - top) / height));
-        int index = column * Emojis.ROWS + row;
+        float width = cellWidth(), height = cellHeight();
+        int column = Math.min(Emojis.COLUMNS - 1, (int) ((x - gridLeft()) / width));
+        int row = (int) ((y - gridTop() + scroll) / height);
+        int index = row * Emojis.COLUMNS + column;
         if (index < 0 || index >= emojis.cells.size() || emojis.cells.get(index).isEmpty()) {
             return null;
         }
         Key k = new Key("emo", emojis.cells.get(index), null, 0, 0, 0);
-        float boxLeft = gridLeft() + column * width - scroll;
-        k.box.set(boxLeft, top + row * height, boxLeft + width, top + (row + 1) * height);
+        float left = gridLeft() + column * width;
+        float top = gridTop() + row * height - scroll;
+        k.box.set(left, top, left + width, top + height);
         return k;
     }
 
@@ -1272,7 +1277,7 @@ class KeyboardView extends View {
     @Override
     public void computeScroll() {
         if (page == EMOJIS && scroller != null && scroller.computeScrollOffset()) {
-            scrollTo(scroller.getCurrX());
+            scrollTo(scroller.getCurrY());
             postInvalidateOnAnimation();
         }
     }
@@ -1521,7 +1526,7 @@ class KeyboardView extends View {
                 if (index < 0) break;
                 if (onGrid && popup == null) {
                     velocity.addMovement(e);
-                    float moved = e.getX(index) - downX;
+                    float moved = e.getY(index) - downY;
                     if (!scrolling && Math.abs(moved) > 25 * unit()) {
                         scrolling = true;
                         removeCallbacks(longPress);
@@ -1551,8 +1556,8 @@ class KeyboardView extends View {
                 if (e.getPointerId(i) != pointer) break;
                 if (onGrid && scrolling) {
                     velocity.computeCurrentVelocity(1000);
-                    scroller.fling((int) scroll, 0, (int) -velocity.getXVelocity(pointer), 0,
-                            0, (int) maxScroll(), 0, 0);
+                    scroller.fling(0, (int) scroll, 0, (int) -velocity.getYVelocity(pointer),
+                            0, 0, 0, (int) maxScroll());
                     postInvalidateOnAnimation();
                 }
                 finish();
@@ -1748,7 +1753,7 @@ class KeyboardView extends View {
         }
         if (k.id.startsWith("tab")) {
             scroller.forceFinished(true);
-            scrollTo(emojis.start[k.id.charAt(3) - '0'] * cellWidth());
+            scrollTo(emojis.start[k.id.charAt(3) - '0'] * cellHeight());
             return;
         }
         if (!k.id.equals("shift")) post(this::textChanged);
@@ -1824,7 +1829,7 @@ class KeyboardView extends View {
                 String recents = prefs.getString("recents", "");
                 emojis.arrange(recents);
                 // Sans récents, on commence aux smileys.
-                scroll = emojis.start[recents.isEmpty() ? 1 : 0] * cellWidth();
+                scroll = emojis.start[recents.isEmpty() ? 1 : 0] * cellHeight();
                 open(EMOJIS);
                 break;
             case "theme": cycle("theme", 0, 3); build(); service.colorNavigationBar(); break;

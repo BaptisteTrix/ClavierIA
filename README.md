@@ -39,4 +39,4 @@ Le clavier n'envoie ni n'enregistre ce qui est tapé.
 
 Listes de mots tirées de [wordfreq](https://github.com/rspeer/wordfreq) (Robyn Speer), données sous licence CC BY-SA 4.0.
 
-- Emojis : tous ceux du téléphone, par catégories, avec récents, défilement horizontal et couleurs de peau par appui long (liste : unicode-emoji-json, MIT).
+- Emojis : tous ceux du téléphone, par catégories, avec récents, défilement vertical et couleurs de peau par appui long (liste : unicode-emoji-json, MIT).
